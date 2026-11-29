@@ -1,13 +1,18 @@
-// The Windows Update switch. One toggle that turns the update machinery off for good: the policy key that
-// Windows itself honours, plus disabling (and stopping) the Update service and its helpers. Turning it back
-// on restores the factory values. Both directions need an Administrator prompt, which elevate.rs brings up.
+// The Windows Update switch. One toggle that turns the update machinery off for good, and turns it back
+// on into factory values. Both directions need an Administrator prompt, which elevate.rs brings up.
 //
 // What "blocked" means here, in detail:
 //   HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU  NoAutoUpdate = 1, AUOptions = 1
 //     (the same keys the group policy editor would write; Windows Update reads them before anything else)
-//   HKLM\SYSTEM\CurrentControlSet\Services\{wuauserv,UsoSvc,WaaSMedicSvc,DoSvc}  Start = 4 (disabled)
-//     and the startable ones are stopped on the spot. wuauserv is the update engine, UsoSvc the update
-//     orchestrator, WaaSMedic the service that would try to undo the disabling, DoSvc delivery optimization.
+//     plus SetDisableUXWUAccess and DisableOSUpgrade one level up, so the update UI itself backs off
+//   HKLM\SYSTEM\CurrentControlSet\Services\{wuauserv,UsoSvc,WaaSMedicSvc,DoSvc,BITS,InstallService}
+//     Start = 4 (disabled) and the startable ones are stopped on the spot. wuauserv is the update engine,
+//     UsoSvc the update orchestrator, WaaSMedic the service that would try to undo the disabling,
+//     DoSvc delivery optimization, BITS the download transport, InstallService app updates.
+//   the update scheduled tasks (\Microsoft\Windows\WindowsUpdate\*) are disabled, so nothing wakes the
+//     engine behind the service's back
+//   the updates already queued are dropped: the RebootRequired key and everything in
+//     SoftwareDistribution\Download — that is what keeps "Update and shut down" alive on its own
 // A restart afterwards is still worth it: it closes anything that already had itself loaded.
 use std::ffi::c_void;
 
@@ -62,35 +67,47 @@ pub fn set(on: bool) {
 }
 
 const BLOCK_SCRIPT: &str = r#"
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 try {
   $p = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
   New-Item -Path $p -Force | Out-Null
   Set-ItemProperty -Path $p -Name NoAutoUpdate -Value 1 -Type DWord
   Set-ItemProperty -Path $p -Name AUOptions -Value 1 -Type DWord
-  foreach ($s in 'wuauserv','UsoSvc','WaaSMedicSvc','DoSvc') {
-    Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\' + $s) -Name Start -Value 4 -Type DWord
+  Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -Name SetDisableUXWUAccess -Value 1 -Type DWord -ErrorAction SilentlyContinue
+  Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -Name DisableOSUpgrade -Value 1 -Type DWord -ErrorAction SilentlyContinue
+  foreach ($s in 'wuauserv','UsoSvc','WaaSMedicSvc','DoSvc','BITS','InstallService') {
+    Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\' + $s) -Name Start -Value 4 -Type DWord -ErrorAction SilentlyContinue
   }
-  foreach ($s in 'wuauserv','UsoSvc','DoSvc') { try { Stop-Service -Name $s -Force -ErrorAction SilentlyContinue } catch {} }
+  foreach ($s in 'wuauserv','UsoSvc','DoSvc','BITS','InstallService') { try { Stop-Service -Name $s -Force -ErrorAction SilentlyContinue } catch {} }
+  foreach ($t in '\Microsoft\Windows\WindowsUpdate\Scheduled Start','\Microsoft\Windows\WindowsUpdate\sih','\Microsoft\Windows\WindowsUpdate\sihboot','\Microsoft\Windows\WindowsUpdate\Automatic App Update') {
+    try { schtasks /Change /TN $t /DISABLE | Out-Null } catch {}
+  }
+  # the updates already staged keep "Update and shut down" alive on their own: drop them too
+  Remove-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired' -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\Uso_RebootRequired' -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item 'C:\Windows\SoftwareDistribution\Download\*' -Recurse -Force -ErrorAction SilentlyContinue
   Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
 } catch {
   Set-Content -Path 'RESULT-FILE' -Value 'fail' -Encoding Ascii
 }
 "#;
 
-// Factory values: wuauserv on demand (Windows starts it when it needs it, via triggers), UsoSvc automatic,
-// WaaSMedic on demand, DoSvc on demand. The policy values are removed, not zeroed, exactly as if the
-// group policy had never been touched.
+// Factory values: wuauserv, WaaSMedic, DoSvc, BITS and InstallService on demand (Windows starts them when
+// it needs them, via triggers), UsoSvc automatic, the update tasks re-enabled, the policy values removed,
+// not zeroed, exactly as if the group policy had never been touched.
 const UNBLOCK_SCRIPT: &str = r#"
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 try {
   $p = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
-  Remove-ItemProperty -Path $p -Name NoAutoUpdate -ErrorAction SilentlyContinue
-  Remove-ItemProperty -Path $p -Name AUOptions -ErrorAction SilentlyContinue
-  foreach ($s in 'wuauserv','WaaSMedicSvc','DoSvc') {
+  foreach ($n in 'NoAutoUpdate','AUOptions') { Remove-ItemProperty -Path $p -Name $n -ErrorAction SilentlyContinue }
+  foreach ($n in 'SetDisableUXWUAccess','DisableOSUpgrade') { Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -Name $n -ErrorAction SilentlyContinue }
+  foreach ($s in 'wuauserv','WaaSMedicSvc','DoSvc','BITS','InstallService') {
     Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\' + $s) -Name Start -Value 3 -Type DWord -ErrorAction SilentlyContinue
   }
   Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\UsoSvc' -Name Start -Value 2 -Type DWord -ErrorAction SilentlyContinue
+  foreach ($t in '\Microsoft\Windows\WindowsUpdate\Scheduled Start','\Microsoft\Windows\WindowsUpdate\sih','\Microsoft\Windows\WindowsUpdate\sihboot','\Microsoft\Windows\WindowsUpdate\Automatic App Update') {
+    try { schtasks /Change /TN $t /ENABLE | Out-Null } catch {}
+  }
   Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
 } catch {
   Set-Content -Path 'RESULT-FILE' -Value 'fail' -Encoding Ascii

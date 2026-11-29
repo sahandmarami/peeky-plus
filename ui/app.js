@@ -1900,31 +1900,33 @@ function renderNetlock() {
 }
 
 // ------------------------------------------------------------ settings, as rows under the pill
+// NOTE: labels stay raw English here; tr() runs on them at render time, so a language switch re-renders
+// the open stack in the new language at once (tr() at module load would freeze the boot-time language).
 const SETTINGS_UI = [
   ['lang', 'lang', 'Language / زبان'],
-  ['button', 'tour', tr('What Peeky can do'), tr('Show me')],
-  ['toggle', 'autoStart', tr('Start with Windows')],
-  ['toggle', 'autoUpdate', tr('Update automatically')],
-  ['sys', 'blockWinUpdate', tr('Block Windows updates entirely')],
-  ['button', 'netlock', tr('App firewall: cut a program off the internet'), tr('Open')],
-  ['seg', 'face', tr('Resting pill shows'), [['eyes', tr('Eyes')], ['clock', tr('Clock')]]],
-  ['seg', 'calendar', tr('Date'), [['gregorian', tr('Greg.')], ['shamsi', tr('Shamsi')], ['shamsi-fa', 'شمسی'], ['both', tr('Both')]]],
-  ['toggle', 'autoHide', tr('Hide while a window is underneath')],
-  ['toggle', 'hideVideo', tr('Stay out of the way for videos')],
-  ['swatch', 'skin', tr('Theme'), ['black', 'nebula', 'crystal', 'ember', 'reactor', 'venom']],        // cloud, water, lava and ice are parked until they are finished
-  ['toggle', 'musicReact', tr('Theme reacts to music')],
-  ['toggle', 'visuals', tr('Night sky with music (black theme)')],
-  ['step', 'notifSeconds', tr('Notification stays for'), 2, 10, 's'],
-  ['button', 'dnd', tr("Hide Windows' own banners"), tr('Open')],
-  ['toggle', 'copyPreview', tr('Show what was copied')],
-  ['toggle', 'clipHistory', tr('Clipboard history')],
-  ['toggle', 'deviceAlerts', tr('Charger and Bluetooth')],
-  ['toggle', 'downloadAlerts', tr('Finished downloads')],
-  ['toggle', 'shelf', tr('File shelf')],
-  ['toggle', 'netAlerts', tr('Internet and VPN changes')],
-  ['toggle', 'sensorDot', tr('Microphone / camera in use')],
-  ['toggle', 'smartCopy', tr('Smart copy: links, sums, dates')],
-  ['toggle', 'noteHotkey', tr('Ctrl+Alt+N note · Ctrl+Alt+T text grab')],
+  ['button', 'tour', 'What Peeky can do', 'Show me'],
+  ['toggle', 'autoStart', 'Start with Windows'],
+  ['toggle', 'autoUpdate', 'Update automatically'],
+  ['sys', 'blockWinUpdate', 'Block Windows updates entirely'],
+  ['button', 'netlock', 'App firewall: cut a program off the internet', 'Open'],
+  ['seg', 'face', 'Resting pill shows', [['eyes', 'Eyes'], ['clock', 'Clock']]],
+  ['seg', 'calendar', 'Date', [['gregorian', 'Greg.'], ['shamsi', 'Shamsi'], ['shamsi-fa', 'شمسی'], ['both', 'Both']]],
+  ['toggle', 'autoHide', 'Hide while a window is underneath'],
+  ['toggle', 'hideVideo', 'Stay out of the way for videos'],
+  ['swatch', 'skin', 'Theme', ['black', 'nebula', 'crystal', 'ember', 'reactor', 'venom']],        // cloud, water, lava and ice are parked until they are finished
+  ['toggle', 'musicReact', 'Theme reacts to music'],
+  ['toggle', 'visuals', 'Night sky with music (black theme)'],
+  ['step', 'notifSeconds', 'Notification stays for', 2, 10, 's'],
+  ['button', 'dnd', "Hide Windows' own banners", 'Open'],
+  ['toggle', 'copyPreview', 'Show what was copied'],
+  ['toggle', 'clipHistory', 'Clipboard history'],
+  ['toggle', 'deviceAlerts', 'Charger and Bluetooth'],
+  ['toggle', 'downloadAlerts', 'Finished downloads'],
+  ['toggle', 'shelf', 'File shelf'],
+  ['toggle', 'netAlerts', 'Internet and VPN changes'],
+  ['toggle', 'sensorDot', 'Microphone / camera in use'],
+  ['toggle', 'smartCopy', 'Smart copy: links, sums, dates'],
+  ['toggle', 'noteHotkey', 'Ctrl+Alt+N note · Ctrl+Alt+T text grab'],
 ];
 function renderSettings() {
   $('#stack-clear').classList.add('hidden');
@@ -1944,7 +1946,7 @@ function renderSettings() {
   }
   SETTINGS_UI.forEach(([type, key, label, a, b, unit], i) => {
     const row = document.createElement('div'); row.className = 'row set'; row.style.setProperty('--i', Math.min(i, 6));
-    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = label; row.appendChild(l);
+    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = tr(label); row.appendChild(l);
     if (type === 'toggle') {
       const on = key === 'autoStart' ? !!s.autoStartOn : s[key] !== false;
       const sw = document.createElement('button'); sw.className = 'sw' + (on ? ' on' : '');
@@ -1956,7 +1958,7 @@ function renderSettings() {
       const sw = document.createElement('button'); sw.className = 'sw' + (blocked ? ' on' : '') + (busy ? ' busy' : '');
       sw.title = busy ? tr('Waiting for the admin prompt')
         : blocked ? tr('Windows Update is stopped. Click to let it work again')
-        : tr('Stops Windows Update for good: service, helpers and policy. An admin prompt follows. A restart makes it final.');
+        : tr('Stops Windows Update for good: services, policy, its scheduled tasks and the updates already queued. An admin prompt follows. A restart makes it final.');
       sw.addEventListener('click', () => {
         if (st.wupdate.busy) return;
         st.wupdate.busy = true;
@@ -1999,7 +2001,7 @@ function renderSettings() {
       const num = document.createElement('span'); num.className = 'num'; num.textContent = cur + unit;
       row.append(mk('minus', -1), num, mk('plus', 1));
     } else if (type === 'button') {
-      const bt = document.createElement('button'); bt.className = 'go'; bt.textContent = a;
+      const bt = document.createElement('button'); bt.className = 'go'; bt.textContent = tr(a);
       bt.addEventListener('click', () => { if (key === 'tour') setStack(true, 'tour'); else if (key === 'netlock') setStack(true, 'netlock'); else window.qazi.action(key); });
       row.appendChild(bt);
     }
@@ -2019,19 +2021,20 @@ function renderSettings() {
   stackList.appendChild(info);
 }
 // What Peeky can do: one row per feature, under the pill. A click on a row tries the thing itself.
+// Labels are raw English, translated at render time (same reason as SETTINGS_UI above).
 const TOUR = [
-  ['note', tr('Now playing'), tr('Play something: cover, title and controls appear here')],
-  ['bell', tr('Notifications'), tr('One line on the pill. Click it to open that chat'), 'inbox'],
-  ['link', tr('Smart copy'), tr('Copy a link, a sum or a date, then click the line')],
-  ['tray', tr('File shelf'), tr('Drop files on the pill. Drag them out when you need them')],
-  ['scan', tr('Text grab'), tr('Drag a box on the screen, the text is copied'), 'ocr', 'Ctrl Alt T'],
-  ['jot', tr('Quick note'), tr('One line. "call Ali in 20m" becomes a reminder'), 'notes', 'Ctrl Alt N'],
-  ['clipboard', tr('Clipboard history'), tr('Everything you copied, with images and pins'), 'clips'],
-  ['key', tr('Passwords'), tr('Makes one, asks what it is for, keeps it encrypted'), 'vault'],
-  ['wall', tr('App firewall'), tr('Pick a program, cut it off the internet'), 'netlock'],
-  ['stop', tr('Windows updates'), tr('One switch in Settings stops them for good'), 'settings'],
-  ['timer', 'Timer', tr('Stays in sight while it runs'), 'timer'],
-  ['gear', tr('Themes and settings'), tr('Liquid skins, Venom, and every switch'), 'settings'],
+  ['note', 'Now playing', 'Play something: cover, title and controls appear here'],
+  ['bell', 'Notifications', 'One line on the pill. Click it to open that chat', 'inbox'],
+  ['link', 'Smart copy', 'Copy a link, a sum or a date, then click the line'],
+  ['tray', 'File shelf', 'Drop files on the pill. Drag them out when you need them'],
+  ['scan', 'Text grab', 'Drag a box on the screen, the text is copied', 'ocr', 'Ctrl Alt T'],
+  ['jot', 'Quick note', 'One line. "call Ali in 20m" becomes a reminder', 'notes', 'Ctrl Alt N'],
+  ['clipboard', 'Clipboard history', 'Everything you copied, with images and pins', 'clips'],
+  ['key', 'Passwords', 'Makes one, asks what it is for, keeps it encrypted', 'vault'],
+  ['wall', 'App firewall', 'Pick a program, cut it off the internet', 'netlock'],
+  ['stop', 'Windows updates', 'One switch in Settings stops them for good', 'settings'],
+  ['timer', 'Timer', 'Stays in sight while it runs', 'timer'],
+  ['gear', 'Themes and settings', 'Liquid skins, Venom, and every switch', 'settings'],
 ];
 function renderTour() {
   $('#stack-clear').classList.add('hidden');
@@ -2041,8 +2044,8 @@ function renderTour() {
     const row = document.createElement('div'); row.className = 'row set sp tour' + (act ? ' can' : ''); row.style.setProperty('--i', Math.min(i + 1, 6));
     const ic = document.createElement('div'); ic.className = 'ic plain'; ic.innerHTML = svg(icon);
     const lbl = document.createElement('span'); lbl.className = 'lbl';
-    const b = document.createElement('b'); b.textContent = title;
-    const d = document.createElement('span'); d.className = 'dim'; d.textContent = text;
+    const b = document.createElement('b'); b.textContent = tr(title);
+    const d = document.createElement('span'); d.className = 'dim'; d.textContent = tr(text);
     lbl.append(b, d); row.append(ic, lbl);
     if (keys) { const k = document.createElement('span'); k.className = 'keys'; k.textContent = keys; row.appendChild(k); }
     if (act) {

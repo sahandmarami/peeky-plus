@@ -68,17 +68,34 @@ pub fn check() -> String {
     sys::helper(json!({ "t": "update", "version": version }));
     format!("ready {version}")
 }
-/// Runs the downloaded installer quietly; it closes this copy, replaces it and starts the new one.
-/// It is started through cmd's "start", so it is not this app's child and outlives the app it closes.
+/// Runs the downloaded installer quietly over the very same folder and starts the new copy.
+/// A tiny batch does the handover — it closes this copy, waits a moment for the file handles to
+/// release, installs silently with /S, and passes this app's own folder with /D so the installer
+/// always lands exactly where Peeky runs from (true for the Setup install and the portable zip alike).
+/// The batch is started through cmd's "start", so it is not this app's child and outlives the app it closes.
 pub fn install() -> bool {
     let Some((v, setup)) = READY.lock().unwrap().clone() else { return false };
     if !signed(&setup, &dir().join("Peeky-Setup.exe.sig")) {
         return false; // the file changed since it was checked
     }
     sys::log(&format!("installing update {v}"));
+    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+    let install_line = match &here {
+        Some(d) => format!("\"{}\" /S /D={}", setup.display(), d.display()),
+        None => format!("\"{}\" /S", setup.display()),
+    };
+    let exe = here.map(|d| d.join("Peeky.exe")).unwrap_or_default();
+    let script = format!(
+        "@echo off\r\ntaskkill /F /IM Peeky.exe >nul 2>&1\r\nping -n 3 127.0.0.1 >nul\r\n{}\r\nif exist \"{}\" start \"\" \"{}\"\r\n",
+        install_line,
+        exe.display(),
+        exe.display(),
+    );
+    let bat = dir().join("install.bat");
+    let _ = std::fs::write(&bat, script);
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let started = std::process::Command::new("cmd")
-        .raw_arg(format!("/c start \"\" \"{}\" /S", setup.display()))
+        .raw_arg(format!("/c start \"\" /min \"{}\"", bat.display()))
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .is_ok();
