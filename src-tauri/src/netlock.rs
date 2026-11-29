@@ -196,6 +196,7 @@ Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
         )
     };
     let word = if on { "on" } else { "off" };
+    let path_owned = path.to_string(); // the watcher thread outlives this call, so it takes its own copy
     elevate::run(&script, "netlock", move |status| {
         if status != "ok" {
             // the rules were not written: take the change back so the switch does not lie
@@ -203,12 +204,12 @@ Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
             if on {
                 l.retain(|p| p.to_lowercase() != low);
             } else if !l.iter().any(|p| p.to_lowercase() == low) {
-                l.push(path.to_string());
+                l.push(path_owned.clone());
             }
             save_blocked(&l);
             sys::emit("netlock", list());
         }
-        sys::log(&format!("app firewall {word} for {path}: {status}"));
+        sys::log(&format!("app firewall {word} for {path_owned}: {status}"));
     });
     json!({ "ok": true })
 }
