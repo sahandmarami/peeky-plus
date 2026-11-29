@@ -50,7 +50,7 @@ fn reg_string(root: HKEY, path: &str, name: &str) -> String {
     let r = unsafe {
         RegGetValueW(root, &HSTRING::from(path), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut c_void), Some(&mut n))
     };
-    if r != ERROR_SUCCESS.0 { return String::new(); }
+    if r != ERROR_SUCCESS { return String::new(); }
     sys::from_wide(&buf)
 }
 fn reg_dword(root: HKEY, path: &str, name: &str) -> u32 {
@@ -59,19 +59,19 @@ fn reg_dword(root: HKEY, path: &str, name: &str) -> u32 {
     let r = unsafe {
         RegGetValueW(root, &HSTRING::from(path), &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut c_void), Some(&mut n))
     };
-    if r != ERROR_SUCCESS.0 { 0 } else { v }
+    if r != ERROR_SUCCESS { 0 } else { v }
 }
 fn subkeys(root: HKEY, path: &str) -> Vec<String> {
     let mut out = Vec::new();
     unsafe {
         let mut k = HKEY::default();
-        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, Some(&mut k)) != ERROR_SUCCESS.0 {
+        if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k) != ERROR_SUCCESS {
             return out;
         }
         for i in 0..1000u32 {
             let mut name = [0u16; 512];
             let mut n = (name.len() * 2) as u32;
-            if RegEnumKeyExW(k, i, Some(windows::core::PWSTR(name.as_mut_ptr())), &mut n, None, None, None, None) != ERROR_SUCCESS.0 {
+            if RegEnumKeyExW(k, i, Some(windows::core::PWSTR(name.as_mut_ptr())), &mut n, None, None, None, None) != ERROR_SUCCESS {
                 break;
             }
             out.push(sys::from_wide(&name));
@@ -162,15 +162,15 @@ pub fn set(path: &str, on: bool) -> Value {
         return bad;
     }
     let low = path.to_lowercase();
-    let mut list = load_blocked();
+    let mut blocked = load_blocked();
     if on {
-        if !list.iter().any(|p| p.to_lowercase() == low) {
-            list.push(path.to_string());
+        if !blocked.iter().any(|p| p.to_lowercase() == low) {
+            blocked.push(path.to_string());
         }
     } else {
-        list.retain(|p| p.to_lowercase() != low);
+        blocked.retain(|p| p.to_lowercase() != low);
     }
-    save_blocked(&list);
+    save_blocked(&blocked);
     sys::emit("netlock", list());
 
     let rule = rule_name(path);

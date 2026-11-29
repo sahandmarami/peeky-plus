@@ -14,7 +14,7 @@ use std::ffi::c_void;
 use serde_json::{json, Value};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
 
 use crate::elevate;
 use crate::sys;
@@ -27,7 +27,7 @@ fn dword(root: HKEY, path: &str, name: &str) -> Option<u32> {
     let r = unsafe {
         RegGetValueW(root, &HSTRING::from(path), &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut c_void), Some(&mut n))
     };
-    (r == ERROR_SUCCESS.0).then_some(v)
+    (r == ERROR_SUCCESS).then_some(v)
 }
 
 /// The Start value of a service in the registry (4 = disabled, 2 = automatic, 3 = on demand).
