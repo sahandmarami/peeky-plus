@@ -16,3 +16,7 @@ node_modules/
 # local tooling
 /.claude/
 *.pemsrc-tauri/.cargo/
+
+# local build machine settings
+src-tauri/.cargo
+.cargo/
