@@ -362,6 +362,15 @@ body.daylight #island .sep { background: rgba(24, 34, 47, .25); }
 
 .row.set.info { gap: 10px; }
 
+/* a note that wraps inside the stack (the firewall intro): dark pill, full width, no clipping */
+.row.hint { height: auto; width: 400px; white-space: normal; text-align: center; line-height: 1.5; padding: 9px 14px; font-size: 12px; color: rgba(255, 255, 255, .82); cursor: default; align-self: center; }
+.row.hint:hover { transform: none; background: #000; }
+
+/* Persian mode: a slightly larger line height so the script breathes; layout stays as it is */
+body.lang-fa { letter-spacing: 0; }
+body.lang-fa .row .mqbox, body.lang-fa .row.set .lbl, body.lang-fa .row.hint { line-height: 1.55; }
+body.lang-fa .row.tour .lbl .dim { line-height: 1.45; }
+
 
 /* the tour: what the app can do, one feature a row */
 .row.tour { cursor: default; }

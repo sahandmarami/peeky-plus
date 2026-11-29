@@ -61,6 +61,12 @@ const svg = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
 const setIcon = (el, name) => { if (el.dataset.cur !== name) { el.innerHTML = svg(name); el.dataset.cur = name; } };
 $$('[data-icon]').forEach((el) => setIcon(el, el.dataset.icon));
 const badge = document.createElement('i'); badge.className = 'badge'; $('#t-inbox').appendChild(badge);
+// languages: English is the source, strings.js holds the Persian dictionary; tr() swaps it in
+const tr = (s, sub) => {
+  let t = (st.lang === 'fa' && window.I18N.fa[s]) || s;
+  if (sub) for (const k in sub) t = t.replace('{' + k + '}', sub[k]);
+  return t;
+};
 const shelfBadge = document.createElement('i'); shelfBadge.className = 'badge quiet'; $('#t-shelf').appendChild(shelfBadge);
 const gearBadge = document.createElement('i'); gearBadge.className = 'badge dot'; gearBadge.title = 'An update is ready'; $('#t-gear').appendChild(gearBadge);
 
@@ -83,7 +89,7 @@ const st = {
   // and stays that way until the user switches back to the track
   menuMode: false,
   // settings
-  autoHide: true, hideVideo: true, calendar: 'gregorian', deviceAlerts: true, shelfOn: true, visuals: true,
+  lang: 'en', autoHide: true, hideVideo: true, calendar: 'gregorian', deviceAlerts: true, shelfOn: true, visuals: true,
   // auto-hide: tuck above the screen edge while an app window sits underneath (always for fullscreen apps)
   covered: false, full: false, tucked: false, peekSince: 0, revealUntil: 0,
   typing: false, holdUntil: 0,                     // a text field is open on the pill / something opened from outside stays put
@@ -108,6 +114,36 @@ setInterval(() => syncMouse(true), 500);      // repeated, so one lost message c
 const timer = { left: 25 * 60000, endAt: 0, running: false, done: false };
 const views = Object.fromEntries($$('.view').map((v) => [v.dataset.view, v]));
 let cur = 'idle';
+
+// static titles (the tray, the small buttons) are translated here whenever the language changes
+const UI_TITLES = {
+  '#t-track': 'Back to now playing', '#t-play': 'Play / Pause',
+  '[data-act="screenshot"]': 'Screenshot',
+  '[data-act="ocr"]': 'Grab text from the screen: drag a box around it (Ctrl+Alt+T)',
+  '#t-clips': 'Clipboard history', '#t-notes': 'Quick note (Ctrl+Alt+N)', '#t-vault': 'Passwords',
+  '#t-netlock': 'App firewall — cut an installed program off the internet', '#t-speedo': 'Speedo VPN',
+  '[data-act="timer"]': 'Timer',
+  '#t-shelf': 'File shelf — click to see the files, drag this button to take them all',
+  '#t-inbox': 'Notifications', '#t-gear': 'Settings', '#t-date': 'Click to switch calendar',
+  '#b-prev': 'Previous', '#b-play': 'Play / Pause', '#b-next': 'Next',
+  '#b-more': 'Main menu (stays until you switch back to the track)',
+  '#hd-menu': 'Menu', '#hd-more': 'Show all the files',
+  '#in-ok': 'Keep (Enter)', '#in-cancel': 'Cancel (Esc)',
+  '#g-again': 'Another one', '#g-minus': 'Shorter', '#g-plus': 'Longer', '#g-sym': 'Symbols on / off',
+  '#g-ok': 'Use it: copies it, then asks where it is for', '#g-cancel': 'Close without saving',
+  '#tm-minus': 'Less', '#tm-plus': 'More', '#tm-start': 'Start / Pause', '#tm-reset': 'Reset',
+  '[data-view="vol"]': 'Click to mute',
+};
+const UI_TEXTS = { '[data-view="drop"] .strong': 'Drop to hold' };
+function applyLang() {
+  const fa = st.lang === 'fa';
+  document.body.classList.toggle('lang-fa', fa);
+  document.documentElement.lang = st.lang;
+  for (const sel in UI_TITLES) { const el = $(sel); if (el) el.title = tr(UI_TITLES[sel]); }
+  for (const sel in UI_TEXTS) { const el = $(sel); if (el) el.textContent = tr(UI_TEXTS[sel]); }
+  if (!st.media.active) $('#m-title').textContent = tr('Nothing playing');
+  gearBadge.title = tr('An update is ready');
+}
 
 // music counts only when it is not a video and nothing is running fullscreen (a film, a game)
 const musicOn = () => st.media.active && !(st.hideVideo && (st.media.video || st.full));
@@ -376,13 +412,13 @@ function updateBadge() {       // the count lives on the bell inside the menu on
 }
 const rel = (ts) => {
   const m = Math.floor((Date.now() - ts) / 60000);
-  return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
+  return m < 1 ? tr('now') : m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd';
 };
 function renderFiles() {
-  $('#stack-clear').textContent = 'Clear shelf';
+  $('#stack-clear').textContent = tr('Clear shelf');
   $('#stack-clear').classList.toggle('hidden', !st.shelf.length);
   if (!st.shelf.length) {
-    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = 'Drop files on the pill to hold them';
+    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Drop files on the pill to hold them');
     stackList.appendChild(e); return;
   }
   st.shelf.forEach((f, i) => {
@@ -394,7 +430,7 @@ function renderFiles() {
     const mq = document.createElement('span'); mq.className = 'mq';
     const b = document.createElement('b'); b.textContent = f.name; mq.appendChild(b);
     box.appendChild(mq);
-    const x = document.createElement('button'); x.className = 'x show'; x.title = 'Take off the shelf (the file itself is not touched)'; x.innerHTML = svg('close');
+    const x = document.createElement('button'); x.className = 'x show'; x.title = tr('Take off the shelf (the file itself is not touched)'); x.innerHTML = svg('close');
     row.append(ic, box, x);
     row.addEventListener('mouseenter', () => startMarquee(box));
     row.addEventListener('mouseleave', () => stopMarquee(box));
@@ -406,32 +442,32 @@ function renderFiles() {
 }
 function renderClips() {
   const loose = st.clips.filter((c) => !c.pinned).length;
-  $('#stack-clear').textContent = 'Clear history';
+  $('#stack-clear').textContent = tr('Clear history');
   $('#stack-clear').classList.toggle('hidden', !loose);
   if (!st.clips.length) {
-    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = 'Whatever you copy shows up here';
+    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Whatever you copy shows up here');
     stackList.appendChild(e); return;
   }
   st.clips.forEach((c, i) => {
     const row = document.createElement('div'); row.className = 'row clip' + (c.pinned ? ' pinned' : ''); row.style.setProperty('--i', Math.min(i, 6));
-    row.title = 'Click to copy it again';
-    const pin = document.createElement('button'); pin.className = 'pin'; pin.title = c.pinned ? 'Unpin' : 'Pin (kept on top, and after a restart)'; pin.innerHTML = svg(c.pinned ? 'pinned' : 'pin');
+    row.title = tr('Click to copy it again');
+    const pin = document.createElement('button'); pin.className = 'pin'; pin.title = c.pinned ? tr('Unpin') : tr('Pin (kept on top, and after a restart)'); pin.innerHTML = svg(c.pinned ? 'pinned' : 'pin');
     const box = document.createElement('span'); box.className = 'mqbox'; box.dir = 'auto';
     const mq = document.createElement('span'); mq.className = 'mq'; mq.textContent = c.preview + (c.len > c.preview.length + 20 ? '…' : '');
     box.appendChild(mq);
     const tm = document.createElement('span'); tm.className = 'tm dim';
-    const x = document.createElement('button'); x.className = 'x'; x.title = 'Remove'; x.innerHTML = svg('close');
+    const x = document.createElement('button'); x.className = 'x'; x.title = tr('Remove'); x.innerHTML = svg('close');
     if (c.kind === 'image') {       // a copied picture: its thumbnail and size
       const im = document.createElement('img'); im.className = 'thumb'; im.src = 'data:image/png;base64,' + c.thumb; im.draggable = false;
       box.classList.add('dim'); tm.innerHTML = '';
       row.append(pin, im, box, tm, x);
     } else {
-      tm.textContent = c.len > 999 ? Math.round(c.len / 1000) + 'k' : c.len; tm.title = c.len + ' characters';
+      tm.textContent = c.len > 999 ? Math.round(c.len / 1000) + 'k' : c.len; tm.title = tr('{len} characters', { len: c.len });
       row.append(pin, box, tm, x);
     }
     row.addEventListener('mouseenter', () => startMarquee(box));
     row.addEventListener('mouseleave', () => stopMarquee(box));
-    row.addEventListener('click', () => { window.qazi.clipCopy(c.id); flash('Copied — paste with Ctrl+V'); });
+    row.addEventListener('click', () => { window.qazi.clipCopy(c.id); flash(tr('Copied — paste with Ctrl+V')); });
     pin.addEventListener('click', (e) => { e.stopPropagation(); window.qazi.clipPin(c.id); });
     x.addEventListener('click', (e) => { e.stopPropagation(); window.qazi.clipRemove(c.id); });
     stackList.appendChild(row);
@@ -455,10 +491,10 @@ function renderStack() {
   if (st.stackKind === 'speedo') { renderSpeedo(); return; }
   if (st.stackKind === 'netlock') { renderNetlock(); return; }
   if (st.stackKind === 'tour') { renderTour(); return; }
-  $('#stack-clear').textContent = 'Clear all';
+  $('#stack-clear').textContent = tr('Clear all');
   $('#stack-clear').classList.toggle('hidden', !st.history.length);
   if (!st.history.length) {
-    const e = document.createElement('div'); e.className = 'row empty'; e.textContent = 'No notifications';
+    const e = document.createElement('div'); e.className = 'row empty'; e.textContent = tr('No notifications');
     stackList.appendChild(e); return;
   }
   st.history.forEach((n, i) => {
@@ -471,7 +507,7 @@ function renderStack() {
     mq.appendChild(document.createTextNode((n.body || '').replace(/\s+/g, ' ')));
     box.appendChild(mq);
     const tm = document.createElement('span'); tm.className = 'tm dim'; tm.textContent = rel(n.ts);
-    const x = document.createElement('button'); x.className = 'x'; x.title = 'Dismiss'; x.innerHTML = svg('close');
+    const x = document.createElement('button'); x.className = 'x'; x.title = tr('Dismiss'); x.innerHTML = svg('close');
     row.append(ic, app, box, tm, x);
     row.addEventListener('mouseenter', () => startMarquee(box));
     row.addEventListener('mouseleave', () => stopMarquee(box));
@@ -553,12 +589,12 @@ function setShelf(list) {
   const box = $('#hd-files'); box.textContent = '';
   st.shelf.slice(-5).forEach((f) => {
     const el = document.createElement('div'); el.className = 'hf'; el.draggable = true;
-    el.title = f.name + ' — drag it out to drop it somewhere, click to show it in its folder';
+    el.title = f.name + ' — ' + tr('drag it out to drop it somewhere, click to show it in its folder');
     const ic = document.createElement('span'); ic.className = 'ic';
     if (f.icon) ic.style.backgroundImage = `url(data:image/png;base64,${f.icon})`; else ic.innerHTML = svg('file');
     el.appendChild(ic);
     if (n === 1) { const nm = document.createElement('span'); nm.className = 'nm'; nm.dir = 'auto'; nm.textContent = f.name; el.appendChild(nm); }
-    const rm = document.createElement('button'); rm.className = 'rm'; rm.title = 'Let go of it (the file itself is not touched)'; rm.innerHTML = svg('close');
+    const rm = document.createElement('button'); rm.className = 'rm'; rm.title = tr('Let go of it (the file itself is not touched)'); rm.innerHTML = svg('close');
     el.appendChild(rm);
     el.addEventListener('dragstart', (e) => { e.preventDefault(); window.qazi.shelfDrag([f.path]); });
     el.addEventListener('click', () => window.qazi.shelfReveal(f.path));
@@ -592,7 +628,7 @@ document.addEventListener('drop', async (e) => {
   if (!files.length && plain && !uriList.trim() && !/<img/i.test(html)) {
     // a piece of text dragged onto the pill becomes a note
     setNotes(await window.qazi.noteSave(null, plain.slice(0, 5000), 0)); bump();
-    showHud('jot', 'Noted', plain.replace(/\s+/g, ' '), 1900);
+    showHud('jot', tr('Noted'), plain.replace(/\s+/g, ' '), 1900);
     return;
   }
   const found = await window.qazi.pathsFor(files);
@@ -608,8 +644,8 @@ document.addEventListener('drop', async (e) => {
   for (const u of urls.slice(0, 5)) list = await window.qazi.shelfAddUrl(u);
   setShelf(list); bump();
   const added = list.length - before;
-  if (added > 0) showHud('tray', added === 1 ? 'Holding' : 'Holding ' + added + ' files', added === 1 ? list[list.length - 1].name : 'drag them out from here', 1900);
-  else showHud('tray', "Can't hold that", 'only files and pictures', 2000, 'faded');
+  if (added > 0) showHud('tray', added === 1 ? tr('Holding') : tr('Holding {n} files', { n: added }), added === 1 ? list[list.length - 1].name : tr('drag them out from here'), 1900);
+  else showHud('tray', tr("Can't hold that"), tr('only files and pictures'), 2000, 'faded');
 });
 // While a file is on its way out, the pill and the list stay exactly as they are.
 window.qazi.onShelfDragging((on) => {
@@ -664,7 +700,7 @@ function onMedia(m) {
     const justSeeked = Date.now() - (st.seekAt || 0) < 1500 && m.key === was.key;     // the player has not caught up yet
     st.media = { ...m, at: performance.now(), video: m.kind === 'Video' || VIDEO_APPS.test(m.app || '') };
     if (justSeeked) { st.media.pos = was.pos; st.media.at = was.at; }
-    $('#m-title').textContent = m.title || 'Unknown title';
+    $('#m-title').textContent = m.title || tr('Unknown title');
     if (!st.scrubbing) $('#m-artist').textContent = m.artist || '';
     if (musicOn()) {
       if (m.key !== was.key && m.playing && !st.menuMode) { st.revealUntil = Date.now() + 3000; if (was.key) bump(); }   // announce the new track
@@ -730,40 +766,40 @@ window.qazi.onHelper((m) => {
   else if (m.t === 'bt') {
     if (!st.deviceAlerts) return;
     const audio = /bud|pod|head|ear|speaker|sound|audio|jbl|sony|bose|beats|wh-|wf-|anker|jabra/i.test(m.name);
-    showHud(audio ? 'headphones' : 'bluetooth', m.name, m.on ? 'Connected' : 'Disconnected', 2600, m.on ? 'blue pop' : 'faded');
+    showHud(audio ? 'headphones' : 'bluetooth', m.name, m.on ? tr('Connected') : tr('Disconnected'), 2600, m.on ? 'blue pop' : 'faded');
   }
   else if (m.t === 'update') {
     st.update = m.version; gearBadge.classList.add('on');
-    showNotif({ app: 'Update', title: 'Version ' + m.version + ' is ready', body: 'click to install now (it also installs by itself when you step away)', action: 'update', long: true });
+    showNotif({ app: tr('Update'), title: tr('Version {v} is ready', { v: m.version }), body: tr('click to install now (it also installs by itself when you step away)'), action: 'update', long: true });
     if (st.stackOpen && st.stackKind === 'settings') renderStack();
   }
-  else if (m.t === 'updated') showNotif({ app: 'Update', title: 'Peeky was updated to ' + m.version, body: "click to see what's new", action: 'whatsnew', version: m.version, long: true });
+  else if (m.t === 'updated') showNotif({ app: tr('Update'), title: tr('Peeky was updated to {v}', { v: m.version }), body: tr("click to see what's new"), action: 'whatsnew', version: m.version, long: true });
   else if (m.t === 'net') {
     const was = st.net; st.net = { online: !!m.online, vpn: m.vpn || '', proxy: !!m.proxy }; paintStatus();
     if (m.first) return;
-    if (was.online !== st.net.online) showHud(st.net.online ? 'wifi' : 'wifioff', 'Internet', st.net.online ? 'Back online' : 'No connection', 2800, st.net.online ? 'green pop' : 'red pop');
-    else if (was.vpn !== st.net.vpn) showHud('shield', 'VPN', st.net.vpn ? 'On · ' + st.net.vpn : 'Off', 2600, st.net.vpn ? 'green pop' : 'faded');
-    else if (was.proxy !== st.net.proxy) showHud('shield', 'Proxy', st.net.proxy ? 'On' : 'Off', 2200, st.net.proxy ? 'green pop' : 'faded');
+    if (was.online !== st.net.online) showHud(st.net.online ? 'wifi' : 'wifioff', tr('Internet'), st.net.online ? tr('Back online') : tr('No connection'), 2800, st.net.online ? 'green pop' : 'red pop');
+    else if (was.vpn !== st.net.vpn) showHud('shield', tr('VPN'), st.net.vpn ? tr('On · {name}', { name: st.net.vpn }) : tr('Off'), 2600, st.net.vpn ? 'green pop' : 'faded');
+    else if (was.proxy !== st.net.proxy) showHud('shield', tr('Proxy'), st.net.proxy ? tr('On') : tr('Off'), 2200, st.net.proxy ? 'green pop' : 'faded');
   }
   else if (m.t === 'sensors') {
     const was = st.sensors; st.sensors = { mic: m.mic || [], cam: m.cam || [] }; paintStatus();
-    if (st.sensors.cam.length && !was.cam.length) showHud('cam', 'Camera', 'in use · ' + st.sensors.cam[0], 2600, 'green pop');
-    else if (st.sensors.mic.length && !was.mic.length) showHud('mic', 'Microphone', 'in use · ' + st.sensors.mic[0], 2600, 'amber pop');
+    if (st.sensors.cam.length && !was.cam.length) showHud('cam', tr('Camera'), tr('in use') + ' · ' + st.sensors.cam[0], 2600, 'green pop');
+    else if (st.sensors.mic.length && !was.mic.length) showHud('mic', tr('Microphone'), tr('in use') + ' · ' + st.sensors.mic[0], 2600, 'amber pop');
   }
   else if (m.t === 'wupdate') {
     st.wupdate.busy = false;
     if (m.blocked === null || m.blocked === undefined) {
-      showHud('shield', 'Windows updates', 'Not changed — the prompt was dismissed', 3000, 'faded');
+      showHud('shield', tr('Windows updates'), 'Not changed — the prompt was dismissed', 3000, 'faded');
     } else {
       st.wupdate.blocked = !!m.blocked;
-      showHud('shield', 'Windows updates', m.blocked ? 'Blocked — nothing downloads or installs any more' : 'Back to normal, updates run again', 3600, m.blocked ? 'green pop' : 'faded');
+      showHud('shield', tr('Windows updates'), m.blocked ? 'Blocked — nothing downloads or installs any more' : 'Back to normal, updates run again', 3600, m.blocked ? 'green pop' : 'faded');
       emote(m.blocked ? 'happy' : 'blink', 1200);
     }
     if (st.stackOpen && st.stackKind === 'settings') renderStack();
   }
   else if (m.t === 'netlockfail') {
     st.netlock.busy = false;
-    showHud('wall', 'Not changed', 'the firewall rules were not applied', 2800, 'red');
+    showHud('wall', tr('Not changed'), tr('the firewall rules were not applied'), 2800, 'red');
   }
   else if (m.t === 'vol') {
     if (Date.now() - st.volLocalAt < 1000) return;       // echo of our own scrolling
@@ -780,10 +816,10 @@ window.qazi.onHelper((m) => {
 function paintStatus() {
   const d = $('#dots'), s = st.sensors, n = st.net;
   d.innerHTML = (s.cam.length ? '<i class="cam"></i>' : '') + (s.mic.length ? '<i class="mic"></i>' : '') + (n.online ? '' : '<i class="off"></i>');
-  d.title = [s.cam.length ? 'Camera: ' + s.cam.join(', ') : '', s.mic.length ? 'Microphone: ' + s.mic.join(', ') : '', n.online ? '' : 'No internet'].filter(Boolean).join(' · ');
+  d.title = [s.cam.length ? tr('Camera') + ': ' + s.cam.join(', ') : '', s.mic.length ? tr('Microphone') + ': ' + s.mic.join(', ') : '', n.online ? '' : tr('No internet')].filter(Boolean).join(' · ');
   const tn = $('#t-net');
-  tn.textContent = !n.online ? 'Offline' : n.vpn ? 'VPN' : n.proxy ? 'Proxy' : '';
-  tn.title = n.vpn ? 'VPN: ' + n.vpn : n.proxy ? 'A system proxy is on' : '';
+  tn.textContent = !n.online ? tr('Offline') : n.vpn ? tr('VPN') : n.proxy ? tr('Proxy') : '';
+  tn.title = n.vpn ? 'VPN: ' + n.vpn : n.proxy ? tr('A system proxy is on') : '';
   tn.className = 'tag' + (!n.online ? ' bad' : '');
 }
 
@@ -1311,7 +1347,7 @@ function tick() {
   const left = timer.running ? Math.max(0, timer.endAt - Date.now()) : timer.left;
   if (timer.running && left <= 0) {
     timer.running = false; timer.left = 0; timer.done = true;
-    beep(); showNotif({ app: 'Timer', title: 'Time is up', body: '' });
+    beep(); showNotif({ app: 'Timer', title: tr('Time is up'), body: '' });
   }
   const it = $('#i-time');
   it.textContent = timer.running ? mmss(left) : hm;
@@ -1334,13 +1370,13 @@ if (navigator.getBattery) {
     b.addEventListener('chargingchange', () => {       // charger plugged in / pulled out
       if (!st.deviceAlerts) return;
       const pct = Math.round(b.level * 100) + '%';
-      if (b.charging) showHud('bolt', 'Charging', pct, 2600, 'green pop'); else showHud('plug', 'On battery', pct, 2400, 'faded');
+      if (b.charging) showHud('bolt', tr('Charging'), pct, 2600, 'green pop'); else showHud('plug', tr('On battery'), pct, 2400, 'faded');
     });
     const paint = () => {
       const pct = Math.round(b.level * 100);
       // desktops report a permanently full, charging battery — don't show that
       $('#t-bat').textContent = b.charging && pct === 100 ? '' : pct + '%' + (b.charging ? ' ⚡' : '');
-      if (!b.charging && b.level <= 0.15 && !warned) { warned = true; showNotif({ app: 'Battery', title: 'Low battery', body: pct + '% left — plug in your charger' }); }
+      if (!b.charging && b.level <= 0.15 && !warned) { warned = true; showNotif({ app: tr('Battery'), title: tr('Low battery'), body: tr('{p}% left — plug in your charger', { p: pct }) }); }
       if (b.charging) warned = false;
     };
     paint(); b.addEventListener('levelchange', paint); b.addEventListener('chargingchange', paint);
@@ -1526,40 +1562,40 @@ window.qazi.onNotes(setNotes);
 window.qazi.notesGet().then(setNotes);
 async function quickNote(edit) {
   setStack(true, 'notes');
-  const v = await ask({ icon: 'jot', placeholder: 'Jot it down…  “call Ali in 20m” reminds you', value: edit ? edit.text : '', hint: '↵' });
+  const v = await ask({ icon: 'jot', placeholder: tr('Jot it down…  “call Ali in 20m” reminds you'), value: edit ? edit.text : '', hint: '↵' });
   if (v === null || !v.trim()) return;
   const r = parseReminder(v);
   setNotes(await window.qazi.noteSave(edit ? edit.id : null, r.text, r.at));
   setStack(false);
-  showHud(r.at ? 'bell' : 'jot', r.at ? 'Reminder ' + fmtWhen(r.at) : 'Noted', r.text, 2000, 'pop');
+  showHud(r.at ? 'bell' : 'jot', r.at ? tr('Reminder {when}', { when: fmtWhen(r.at) }) : tr('Noted'), r.text, 2000, 'pop');
   emote('happy', 1200);
 }
 function renderNotes() {
   $('#stack-clear').classList.add('hidden');
   if (!st.notes.length) {
-    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = 'Nothing noted yet — type and press Enter';
+    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Nothing noted yet — type and press Enter');
     stackList.appendChild(e); return;
   }
   st.notes.forEach((n, i) => {
     const row = document.createElement('div'); row.className = 'row clip note' + (n.pinned ? ' pinned' : '') + (n.remind && n.fired ? ' done' : ''); row.style.setProperty('--i', Math.min(i, 6));
-    row.title = 'Click to copy — double-click to edit';
-    const pin = document.createElement('button'); pin.className = 'pin'; pin.title = n.pinned ? 'Unpin' : 'Pin on top'; pin.innerHTML = svg(n.pinned ? 'pinned' : 'pin');
+    row.title = tr('Click to copy — double-click to edit');
+    const pin = document.createElement('button'); pin.className = 'pin'; pin.title = n.pinned ? tr('Unpin') : tr('Pin on top'); pin.innerHTML = svg(n.pinned ? 'pinned' : 'pin');
     const box = document.createElement('span'); box.className = 'mqbox'; box.dir = 'auto';
     const mq = document.createElement('span'); mq.className = 'mq'; mq.textContent = n.text.replace(/\s+/g, ' ');
     box.appendChild(mq);
     row.append(pin, box);
     if (n.remind) {
       const chip = document.createElement('span'); chip.className = 'chip' + (n.fired ? ' off' : ''); chip.innerHTML = svg('bell') + fmtWhen(n.remind);
-      chip.title = n.fired ? 'Reminded' : 'Reminder at ' + new Date(n.remind).toLocaleString();
+      chip.title = n.fired ? tr('Reminded') : tr('Reminder at {when}', { when: new Date(n.remind).toLocaleString() });
       row.appendChild(chip);
     }
     const tm = document.createElement('span'); tm.className = 'tm dim'; tm.textContent = rel(n.at);
-    const x = document.createElement('button'); x.className = 'x'; x.title = 'Delete'; x.innerHTML = svg('close');
+    const x = document.createElement('button'); x.className = 'x'; x.title = tr('Delete'); x.innerHTML = svg('close');
     row.append(tm, x);
     row.addEventListener('mouseenter', () => startMarquee(box));
     row.addEventListener('mouseleave', () => stopMarquee(box));
     let clickT = 0;
-    row.addEventListener('click', () => { clearTimeout(clickT); clickT = setTimeout(() => { window.qazi.copy(n.text); flash('Copied — paste with Ctrl+V'); }, 230); });
+    row.addEventListener('click', () => { clearTimeout(clickT); clickT = setTimeout(() => { window.qazi.copy(n.text); flash(tr('Copied — paste with Ctrl+V')); }, 230); });
     row.addEventListener('dblclick', () => { clearTimeout(clickT); quickNote(n); });
     pin.addEventListener('click', (e) => { e.stopPropagation(); window.qazi.notePin(n.id).then(setNotes); });
     x.addEventListener('click', (e) => { e.stopPropagation(); window.qazi.noteRemove(n.id).then(setNotes); });
@@ -1573,7 +1609,7 @@ setInterval(() => {
     if (!n.remind || n.fired || n.remind > now) continue;
     n.fired = true;
     window.qazi.noteFired(n.id).then(setNotes);
-    beep(); showNotif({ app: 'Reminder', title: n.text.replace(/\s+/g, ' '), body: '', long: true, action: 'note' });
+    beep(); showNotif({ app: tr('Reminder'), title: n.text.replace(/\s+/g, ' '), body: '', long: true, action: 'note' });
   }
 }, 3000);
 
@@ -1620,33 +1656,33 @@ $('#g-ok').addEventListener('click', async () => {
 // that only name it: leaving them halfway, or for good, never loses the password.
 async function saveLogin(pass, generated) {
   if (!generated) {
-    pass = await ask({ icon: 'key', placeholder: 'Type or paste the password', secret: true, hint: '1/3', keep: true, stay: true });
+    pass = await ask({ icon: 'key', placeholder: tr('Type or paste the password'), secret: true, hint: '1/3', keep: true, stay: true });
     if (!pass) { if (pass !== null) closeTyping(true); return; }
   }
   const guess = guessSite(st.ctx) || 'Untitled';
   const id = await window.qazi.vaultSave(guess, '', pass);
   if (!id) {
     closeTyping(true);
-    showHud('key', 'Could not save', generated ? 'the password is still on your clipboard' : '', 3200, 'faded');
+    showHud('key', tr('Could not save'), generated ? tr('the password is still on your clipboard') : '', 3200, 'faded');
     return;
   }
   const n = generated ? 2 : 3;
-  const site = await ask({ icon: 'key', placeholder: 'Saved. What is it for?  (site or app)', value: guess === 'Untitled' ? '' : guess, hint: (n - 1) + '/' + n, keep: true, stay: true });
-  if (site === null) { showHud('key', 'Saved as ' + guess, 'rename it any time under Passwords', 2800, 'green'); return; }
+  const site = await ask({ icon: 'key', placeholder: tr('Saved. What is it for?  (site or app)'), value: guess === 'Untitled' ? '' : guess, hint: (n - 1) + '/' + n, keep: true, stay: true });
+  if (site === null) { showHud('key', tr('Saved as {name}', { name: guess }), tr('rename it any time under Passwords'), 2800, 'green'); return; }
   const name = site.trim() || guess;
-  const user = await ask({ icon: 'user', placeholder: 'Email or username', value: st.lastUser, hint: n + '/' + n, stay: true });
+  const user = await ask({ icon: 'user', placeholder: tr('Email or username'), value: st.lastUser, hint: n + '/' + n, stay: true });
   const ok = await window.qazi.vaultEdit(id, name, user === null ? '' : user);
-  showHud('key', 'Saved', name + (ok ? '' : ' · the name could not be changed') + (generated ? ' · password is on your clipboard' : ''), 2600, ok ? 'green pop' : 'faded');
+  showHud('key', tr('Saved'), name + (ok ? '' : tr(' · the name could not be changed')) + (generated ? tr(' · password is on your clipboard') : ''), 2600, ok ? 'green pop' : 'faded');
   emote('happy', 1200);
 }
 // rename an entry / fix its username (the password stays)
 async function editLogin(v) {
-  const site = await ask({ icon: 'key', placeholder: 'Site or app', value: v.site, hint: '1/2', keep: true, stay: true });
+  const site = await ask({ icon: 'key', placeholder: tr('Site or app'), value: v.site, hint: '1/2', keep: true, stay: true });
   if (site === null) return;
-  const user = await ask({ icon: 'user', placeholder: 'Email or username', value: v.user, hint: '2/2', stay: true });
+  const user = await ask({ icon: 'user', placeholder: tr('Email or username'), value: v.user, hint: '2/2', stay: true });
   if (user === null) return;
   const ok = await window.qazi.vaultEdit(v.id, site, user);
-  showHud('key', ok ? 'Updated' : 'Could not update', site.trim() || 'Untitled', 2000, ok ? 'green' : 'faded');
+  showHud('key', ok ? tr('Updated') : tr('Could not update'), site.trim() || 'Untitled', 2000, ok ? 'green' : 'faded');
 }
 // The list stays open while you go back and forth to the page you are signing in to. A search box on top
 // narrows it; Enter copies the password of the highlighted row, Shift+Enter its username, Esc clears / closes.
@@ -1668,7 +1704,7 @@ function markSel() {
 }
 async function copyLogin(v, what) {
   const ok = await window.qazi.vaultCopy(v.id, what);
-  flash(!ok ? 'Could not copy' : what === 'user' ? 'Username copied' : 'Password copied — clears in 30s');
+  flash(!ok ? tr('Could not copy') : what === 'user' ? tr('Username copied') : tr('Password copied — clears in 30s'));
   if (!ok) return;
   const btn = stackList.querySelector(`.row.vault[data-id="${v.id}"] .act.${what}`);
   if (btn) {
@@ -1682,8 +1718,8 @@ function vaultHead() {
   stackHead.dataset.kind = 'vault'; stackHead.textContent = ''; stackHead.classList.add('on');
   const box = document.createElement('label'); box.className = 'search'; box.innerHTML = svg('search');
   const q = document.createElement('input'); q.id = 'v-search'; q.type = 'text'; q.spellcheck = false; q.autocomplete = 'off'; q.dir = 'auto';
-  q.placeholder = 'Search'; q.value = st.vaultQ;
-  box.title = 'Enter copies the password · Shift+Enter the username · Esc clears';
+  q.placeholder = tr('Search'); q.value = st.vaultQ;
+  box.title = tr('Enter copies the password · Shift+Enter the username · Esc clears');
   box.appendChild(q);
   box.addEventListener('pointerdown', () => { holdKeys(() => q.focus()); markSel(); });
   q.addEventListener('focus', () => { holdKeys(); markSel(); });
@@ -1705,35 +1741,35 @@ function vaultHead() {
     const b = document.createElement('button'); b.className = 'pillbtn'; b.title = title;
     b.innerHTML = svg(icon) + (label ? `<span>${label}</span>` : ''); b.addEventListener('click', fn); return b;
   };
-  const g = btn('bolt', 'New', 'Make a new password', openGen);
-  const a = btn('plus', 'Add', 'Save a password you already have', () => { setStack(false); saveLogin('', false); });
-  const x = btn('close', '', 'Close the passwords', () => setStack(false)); x.classList.add('round');
+  const g = btn('bolt', tr('New'), tr('Make a new password'), openGen);
+  const a = btn('plus', tr('Add'), tr('Save a password you already have'), () => { setStack(false); saveLogin('', false); });
+  const x = btn('close', '', tr('Close the passwords'), () => setStack(false)); x.classList.add('round');
   stackHead.append(box, g, a, x);
 }
 function renderVault() {
   $('#stack-clear').classList.add('hidden');
   vaultHead();
   const note = (text) => { const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = text; stackList.appendChild(e); };
-  if (st.vault.locked) note('Saved passwords could not be opened on this account');
+  if (st.vault.locked) note(tr('Saved passwords could not be opened on this account'));
   const list = vaultFound();
   st.vaultSel = clamp(st.vaultSel, 0, Math.max(0, list.length - 1));
-  if (!st.vault.items.length) { if (!st.vault.locked) note('No passwords yet — New makes one'); return; }
-  if (!list.length) { note('Nothing matches “' + st.vaultQ.trim() + '”'); return; }
+  if (!st.vault.items.length) { if (!st.vault.locked) note(tr('No passwords yet — New makes one')); return; }
+  if (!list.length) { note(tr('Nothing matches “{q}”', { q: st.vaultQ.trim() })); return; }
   const showSel = !!(st.vaultQ.trim() || st.keys);
   list.forEach((v, i) => {
     const row = document.createElement('div'); row.className = 'row vault' + (showSel && i === st.vaultSel ? ' sel' : ''); row.style.setProperty('--i', Math.min(i + 1, 6));
     row.dataset.id = v.id;
-    row.title = 'Click to copy the password (it leaves the clipboard after 30 seconds)';
+    row.title = tr('Click to copy the password (it leaves the clipboard after 30 seconds)');
     const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = (v.site || '•').trim().charAt(0).toUpperCase();
     const box = document.createElement('span'); box.className = 'mqbox'; box.dir = 'auto';
     const mq = document.createElement('span'); mq.className = 'mq'; const b = document.createElement('b'); b.textContent = v.site || 'Untitled'; mq.appendChild(b);
     box.appendChild(mq);
     const who = document.createElement('span'); who.className = 'who dim'; who.textContent = v.user; who.dir = 'ltr';
-    const cu = document.createElement('button'); cu.className = 'act user'; cu.title = 'Copy the email / username'; cu.innerHTML = svg('user');
-    const cp = document.createElement('button'); cp.className = 'act pass'; cp.title = 'Copy the password'; cp.innerHTML = svg('key');
-    const ey = document.createElement('button'); ey.className = 'act'; ey.title = 'Show the password for a moment'; ey.innerHTML = svg('eye');
-    const ed = document.createElement('button'); ed.className = 'act'; ed.title = 'Rename / change the username'; ed.innerHTML = svg('edit');
-    const x = document.createElement('button'); x.className = 'x show'; x.title = 'Delete'; x.innerHTML = svg('close');
+    const cu = document.createElement('button'); cu.className = 'act user'; cu.title = tr('Copy the email / username'); cu.innerHTML = svg('user');
+    const cp = document.createElement('button'); cp.className = 'act pass'; cp.title = tr('Copy the password'); cp.innerHTML = svg('key');
+    const ey = document.createElement('button'); ey.className = 'act'; ey.title = tr('Show the password for a moment'); ey.innerHTML = svg('eye');
+    const ed = document.createElement('button'); ed.className = 'act'; ed.title = tr('Rename / change the username'); ed.innerHTML = svg('edit');
+    const x = document.createElement('button'); x.className = 'x show'; x.title = tr('Delete'); x.innerHTML = svg('close');
     row.append(ic, box, who);
     if (v.user) row.appendChild(cu);
     row.append(cp, ey, ed, x);
@@ -1753,7 +1789,7 @@ function renderVault() {
     x.addEventListener('click', (e) => {       // two clicks: the first one only arms it
       e.stopPropagation();
       if (x.classList.contains('sure')) { window.qazi.vaultRemove(v.id); return; }
-      x.classList.add('sure'); x.title = 'Click again to delete'; clearTimeout(sureT); sureT = setTimeout(() => x.classList.remove('sure'), 2500);
+      x.classList.add('sure'); x.title = tr('Click again to delete'); clearTimeout(sureT); sureT = setTimeout(() => x.classList.remove('sure'), 2500);
     });
     stackList.appendChild(row);
   });
@@ -1777,7 +1813,7 @@ window.qazi.onSpeedo((s) => {
   if (!speedo.present && st.stackOpen && st.stackKind === 'speedo') setStack(false);
   else if (st.stackOpen && st.stackKind === 'speedo') { const y = stackList.scrollTop; renderStack(); stackList.scrollTop = y; }
   if (was.present && speedo.present && was.state !== speedo.state && (speedo.state === 'connected' || was.state === 'connected'))
-    showHud('shield', 'Speedo', speedo.state === 'connected' ? 'Connected' + (speedo.location ? ' · ' + speedo.location.name : '') : 'Disconnected', 2400, speedo.state === 'connected' ? 'green pop' : 'faded');
+    showHud('shield', tr('Speedo'), speedo.state === 'connected' ? tr('Connected') + (speedo.location ? ' · ' + speedo.location.name : '') : tr('Disconnected'), 2400, speedo.state === 'connected' ? 'green pop' : 'faded');
 });
 window.qazi.speedo('status').then((r) => { if (r && r.ok && r.state && !speedo.present) window.__speedoBoot = r; });
 function renderSpeedo() {
@@ -1786,20 +1822,20 @@ function renderSpeedo() {
   const code = (c) => { const e = document.createElement('span'); e.className = 'cc'; e.textContent = (c || '··').slice(0, 2).toUpperCase(); return e; };
   const head = document.createElement('div'); head.className = 'row set sp';
   const lbl = document.createElement('span'); lbl.className = 'lbl';
-  const name = document.createElement('b'); name.textContent = s.location ? s.location.name : 'Speedo';
-  const sub = document.createElement('span'); sub.className = 'dim'; sub.textContent = !s.signedIn ? 'Sign in inside Speedo first' : busy ? 'Connecting…' : on ? 'Connected' + (s.ip ? ' · ' + s.ip : '') : 'Not connected';
+  const name = document.createElement('b'); name.textContent = s.location ? s.location.name : tr('Speedo');
+  const sub = document.createElement('span'); sub.className = 'dim'; sub.textContent = !s.signedIn ? tr('Sign in inside Speedo first') : busy ? tr('Connecting…') : on ? tr('Connected') + (s.ip ? ' · ' + s.ip : '') : tr('Not connected');
   lbl.append(name, sub);
-  const sw = document.createElement('button'); sw.className = 'sw big' + (on ? ' on' : '') + (busy ? ' busy' : ''); sw.title = on || busy ? 'Disconnect' : 'Connect';
+  const sw = document.createElement('button'); sw.className = 'sw big' + (on ? ' on' : '') + (busy ? ' busy' : ''); sw.title = on || busy ? tr('Disconnect') : tr('Connect');
   sw.addEventListener('click', () => {
     if (!s.signedIn) { window.qazi.speedo('show'); return; }
     sw.classList.add('busy'); sw.classList.toggle('on');
-    window.qazi.speedo(on || busy ? 'disconnect' : 'connect').then((r) => { if (r && r.ok === false) showHud('shield', 'Speedo', r.error || 'Could not do that', 2600, 'red'); });
+    window.qazi.speedo(on || busy ? 'disconnect' : 'connect').then((r) => { if (r && r.ok === false) showHud('shield', tr('Speedo'), r.error || tr('Could not do that'), 2600, 'red'); });
   });
   head.append(code(s.location && s.location.code), lbl, sw);
   stackList.appendChild(head);
   if (s.firewall !== undefined && s.signedIn) {
     const fw = document.createElement('div'); fw.className = 'row set';
-    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = 'Firewall (block traffic outside the VPN)';
+    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = tr('Firewall (block traffic outside the VPN)');
     const f = document.createElement('button'); f.className = 'sw' + (s.firewall ? ' on' : '');
     f.addEventListener('click', () => { f.classList.toggle('on'); window.qazi.speedo('firewall', { on: !s.firewall }); });
     fw.append(l, f); stackList.appendChild(fw);
@@ -1808,12 +1844,12 @@ function renderSpeedo() {
   const cur = s.location && s.location.id;
   [...spLocs].sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0)).slice(0, 80).forEach((loc, i) => {
     const row = document.createElement('div'); row.className = 'row loc' + (loc.id === cur ? ' cur' : ''); row.style.setProperty('--i', Math.min(i + 2, 6));
-    row.title = loc.id === cur && on ? 'Connected here' : 'Connect to ' + loc.name;
+    row.title = loc.id === cur && on ? tr('Connected here') : tr('Connect to {name}', { name: loc.name });
     const box = document.createElement('span'); box.className = 'mqbox'; const b = document.createElement('b'); b.textContent = loc.name; box.appendChild(b);
     row.append(code(loc.code), box);
     if (loc.fav) { const st2 = document.createElement('span'); st2.className = 'dim tm'; st2.textContent = '★'; row.appendChild(st2); }
     if (loc.ping) { const p = document.createElement('span'); p.className = 'dim who'; p.textContent = loc.ping + ' ms'; row.appendChild(p); }
-    row.addEventListener('click', () => { row.classList.add('cur'); window.qazi.speedo('connect', { id: loc.id }).then((r) => { if (r && r.ok === false) showHud('shield', 'Speedo', r.error || 'Could not connect', 2600, 'red'); }); });
+    row.addEventListener('click', () => { row.classList.add('cur'); window.qazi.speedo('connect', { id: loc.id }).then((r) => { if (r && r.ok === false) showHud('shield', tr('Speedo'), r.error || tr('Could not connect'), 2600, 'red'); }); });
     stackList.appendChild(row);
   });
 }
@@ -1834,28 +1870,28 @@ async function loadNetlock() {
 }
 window.qazi.onNetlock(setNetlock);
 function netlockFlip(app, sw) {
-  if (st.netlock.busy) { flash('One at a time — confirm the admin prompt first'); return; }
+  if (st.netlock.busy) { flash(tr('One at a time — confirm the admin prompt first')); return; }
   st.netlock.busy = true;
   sw.classList.toggle('on');
-  showHud('wall', 'Admin needed', 'confirm the Windows prompt', 7000, 'amber');
+  showHud('wall', tr('Admin needed'), tr('confirm the Windows prompt'), 7000, 'amber');
   window.qazi.netlockSet(app.path, !app.blocked);
 }
 function renderNetlock() {
   $('#stack-clear').classList.add('hidden');
-  const note = (t) => { const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = t; stackList.appendChild(e); };
-  note('Pick a program: it loses all internet, out and in, while the WiFi stays on. Flip the switch back to let it on.');
+  const note = (t) => { const e = document.createElement('div'); e.className = 'row hint'; e.dir = 'auto'; e.textContent = t; stackList.appendChild(e); };
+  note(tr('Pick a program from the list; while its switch is on, it has no internet at all — nothing out, nothing in — even though the WiFi stays on. Flip it back to let it on. Only the programs you choose are affected.'));
   if (!st.netlock.items.length) {
-    if (!st.netlock.loaded) note('Reading the installed programs…');
-    else note('No installed programs were found');
+    if (!st.netlock.loaded) note(tr('Reading the installed programs…'));
+    else note(tr('No installed programs were found'));
     return;
   }
   st.netlock.items.forEach((app, i) => {
     const row = document.createElement('div'); row.className = 'row loc' + (app.blocked ? ' cur' : ''); row.style.setProperty('--i', Math.min(i + 1, 6));
-    row.title = app.blocked ? 'Its internet is blocked — click to let it back on' : 'Click to block its internet (an admin prompt follows)';
+    row.title = app.blocked ? tr('Its internet is blocked — click to let it back on') : tr('Click to block its internet (an admin prompt follows)');
     const ic = document.createElement('div'); ic.className = 'ic plain';
     if (app.icon) ic.style.backgroundImage = `url(data:image/png;base64,${app.icon})`; else ic.innerHTML = svg('file');
     const box = document.createElement('span'); box.className = 'mqbox'; const b = document.createElement('b'); b.textContent = app.name; box.appendChild(b);
-    const sw = document.createElement('button'); sw.className = 'sw' + (app.blocked ? ' on' : ''); sw.title = app.blocked ? 'Unblock the internet' : 'Block the internet';
+    const sw = document.createElement('button'); sw.className = 'sw' + (app.blocked ? ' on' : ''); sw.title = app.blocked ? tr('Unblock the internet') : tr('Block the internet');
     sw.addEventListener('click', (e) => { e.stopPropagation(); netlockFlip(app, sw); });
     row.append(ic, box, sw);
     row.addEventListener('click', () => netlockFlip(app, sw));
@@ -1865,29 +1901,30 @@ function renderNetlock() {
 
 // ------------------------------------------------------------ settings, as rows under the pill
 const SETTINGS_UI = [
-  ['button', 'tour', 'What Peeky can do', 'Show me'],
-  ['toggle', 'autoStart', 'Start with Windows'],
-  ['toggle', 'autoUpdate', 'Update automatically'],
-  ['sys', 'blockWinUpdate', 'Block Windows updates entirely'],
-  ['button', 'netlock', 'App firewall: cut a program off the internet', 'Open'],
-  ['seg', 'face', 'Resting pill shows', [['eyes', 'Eyes'], ['clock', 'Clock']]],
-  ['seg', 'calendar', 'Date', [['gregorian', 'Greg.'], ['shamsi', 'Shamsi'], ['shamsi-fa', 'شمسی'], ['both', 'Both']]],
-  ['toggle', 'autoHide', 'Hide while a window is underneath'],
-  ['toggle', 'hideVideo', 'Stay out of the way for videos'],
-  ['swatch', 'skin', 'Theme', ['black', 'nebula', 'crystal', 'ember', 'reactor', 'venom']],        // cloud, water, lava and ice are parked until they are finished
-  ['toggle', 'musicReact', 'Theme reacts to music'],
-  ['toggle', 'visuals', 'Night sky with music (black theme)'],
-  ['step', 'notifSeconds', 'Notification stays for', 2, 10, 's'],
-  ['button', 'dnd', "Hide Windows' own banners", 'Open'],
-  ['toggle', 'copyPreview', 'Show what was copied'],
-  ['toggle', 'clipHistory', 'Clipboard history'],
-  ['toggle', 'deviceAlerts', 'Charger and Bluetooth'],
-  ['toggle', 'downloadAlerts', 'Finished downloads'],
-  ['toggle', 'shelf', 'File shelf'],
-  ['toggle', 'netAlerts', 'Internet and VPN changes'],
-  ['toggle', 'sensorDot', 'Microphone / camera in use'],
-  ['toggle', 'smartCopy', 'Smart copy: links, sums, dates'],
-  ['toggle', 'noteHotkey', 'Ctrl+Alt+N note · Ctrl+Alt+T text grab'],
+  ['lang', 'lang', 'Language / زبان'],
+  ['button', 'tour', tr('What Peeky can do'), tr('Show me')],
+  ['toggle', 'autoStart', tr('Start with Windows')],
+  ['toggle', 'autoUpdate', tr('Update automatically')],
+  ['sys', 'blockWinUpdate', tr('Block Windows updates entirely')],
+  ['button', 'netlock', tr('App firewall: cut a program off the internet'), tr('Open')],
+  ['seg', 'face', tr('Resting pill shows'), [['eyes', tr('Eyes')], ['clock', tr('Clock')]]],
+  ['seg', 'calendar', tr('Date'), [['gregorian', tr('Greg.')], ['shamsi', tr('Shamsi')], ['shamsi-fa', 'شمسی'], ['both', tr('Both')]]],
+  ['toggle', 'autoHide', tr('Hide while a window is underneath')],
+  ['toggle', 'hideVideo', tr('Stay out of the way for videos')],
+  ['swatch', 'skin', tr('Theme'), ['black', 'nebula', 'crystal', 'ember', 'reactor', 'venom']],        // cloud, water, lava and ice are parked until they are finished
+  ['toggle', 'musicReact', tr('Theme reacts to music')],
+  ['toggle', 'visuals', tr('Night sky with music (black theme)')],
+  ['step', 'notifSeconds', tr('Notification stays for'), 2, 10, 's'],
+  ['button', 'dnd', tr("Hide Windows' own banners"), tr('Open')],
+  ['toggle', 'copyPreview', tr('Show what was copied')],
+  ['toggle', 'clipHistory', tr('Clipboard history')],
+  ['toggle', 'deviceAlerts', tr('Charger and Bluetooth')],
+  ['toggle', 'downloadAlerts', tr('Finished downloads')],
+  ['toggle', 'shelf', tr('File shelf')],
+  ['toggle', 'netAlerts', tr('Internet and VPN changes')],
+  ['toggle', 'sensorDot', tr('Microphone / camera in use')],
+  ['toggle', 'smartCopy', tr('Smart copy: links, sums, dates')],
+  ['toggle', 'noteHotkey', tr('Ctrl+Alt+N note · Ctrl+Alt+T text grab')],
 ];
 function renderSettings() {
   $('#stack-clear').classList.add('hidden');
@@ -1898,10 +1935,10 @@ function renderSettings() {
     const l = document.createElement('span'); l.className = 'lbl';
     const b = document.createElement('b'); b.textContent = 'Version ' + st.update + ' is ready';
     const d = document.createElement('span'); d.className = 'dim';
-    d.textContent = s.autoUpdate !== false ? 'Installs by itself when you step away' : 'Takes a few seconds, then Peeky is back';
+    d.textContent = s.autoUpdate !== false ? tr('Installs by itself when you step away') : tr('Takes a few seconds, then Peeky is back');
     l.append(b, d);
-    const go = document.createElement('button'); go.className = 'go solid'; go.textContent = 'Install now';
-    go.addEventListener('click', () => { go.textContent = 'Installing…'; window.qazi.updateInstall(); });
+    const go = document.createElement('button'); go.className = 'go solid'; go.textContent = tr('Install now');
+    go.addEventListener('click', () => { go.textContent = tr('Installing…'); window.qazi.updateInstall(); });
     row.append(ic, l, go);
     stackList.appendChild(row);
   }
@@ -1917,32 +1954,41 @@ function renderSettings() {
       // a switch whose state comes from the machine, not from settings.json (only blockWinUpdate today)
       const blocked = st.wupdate.blocked === true, busy = st.wupdate.busy;
       const sw = document.createElement('button'); sw.className = 'sw' + (blocked ? ' on' : '') + (busy ? ' busy' : '');
-      sw.title = busy ? 'Waiting for the admin prompt'
-        : blocked ? 'Windows Update is stopped. Click to let it work again'
-        : 'Stops Windows Update for good: service, helpers and policy. An admin prompt follows. A restart makes it final.';
+      sw.title = busy ? tr('Waiting for the admin prompt')
+        : blocked ? tr('Windows Update is stopped. Click to let it work again')
+        : tr('Stops Windows Update for good: service, helpers and policy. An admin prompt follows. A restart makes it final.');
       sw.addEventListener('click', () => {
         if (st.wupdate.busy) return;
         st.wupdate.busy = true;
         window.qazi.wupdateSet(!blocked);
-        showHud('shield', 'Admin needed', 'confirm the Windows prompt', 7000, 'amber');
+        showHud('shield', tr('Admin needed'), tr('confirm the Windows prompt'), 7000, 'amber');
         renderStack();
       });
       row.appendChild(sw);
+    } else if (type === 'lang') {
+      // the language switch: each choice keeps its own name, so it reads the same in both languages
+      const seg = document.createElement('div'); seg.className = 'seg';
+      for (const [val, text] of [['en', 'English'], ['fa', 'فارسی']]) {
+        const bt = document.createElement('button'); bt.textContent = text; if ((s.lang || 'en') === val) bt.className = 'on';
+        bt.addEventListener('click', () => window.qazi.setSetting('lang', val));
+        seg.appendChild(bt);
+      }
+      row.appendChild(seg);
     } else if (type === 'seg') {
       const seg = document.createElement('div'); seg.className = 'seg';
       for (const [val, text] of a) {
-        const bt = document.createElement('button'); bt.textContent = text; if ((s[key] || a[0][0]) === val) bt.className = 'on';
+        const bt = document.createElement('button'); bt.textContent = tr(text); if ((s[key] || a[0][0]) === val) bt.className = 'on';
         bt.addEventListener('click', () => window.qazi.setSetting(key, val));
         seg.appendChild(bt);
       }
       row.appendChild(seg);
     } else if (type === 'swatch') {
       const now = s[key] || a[0];
-      const name = document.createElement('span'); name.className = 'dim swn'; name.textContent = now === 'sky' ? 'Cover colours' : now === 'black' ? 'Black' : THEMES[now].name;
+      const name = document.createElement('span'); name.className = 'dim swn'; name.textContent = now === 'sky' ? tr('Cover colours') : now === 'black' ? tr('Black') : tr(THEMES[now].name);
       const box = document.createElement('div'); box.className = 'sws';
       for (const val of a) {
         const bt = document.createElement('button'); bt.className = 'sw-' + val + (val === now ? ' on' : '');
-        bt.title = val === 'sky' ? 'Violet night sky' : val === 'black' ? 'Plain black' : THEMES[val].name;
+        bt.title = val === 'sky' ? tr('Violet night sky') : val === 'black' ? tr('Plain black') : tr(THEMES[val].name);
         bt.addEventListener('click', () => window.qazi.setSetting(key, val));
         box.appendChild(bt);
       }
@@ -1961,35 +2007,35 @@ function renderSettings() {
   });
   const info = document.createElement('div'); info.className = 'row set info';
   info.textContent = (s.appName || 'Peeky') + ' ' + (s.version || '');
-  const up = document.createElement('button'); up.className = 'go'; up.textContent = st.update ? 'Install ' + st.update : 'Check for updates';
+  const up = document.createElement('button'); up.className = 'go'; up.textContent = st.update ? tr('Install {v}', { v: st.update }) : tr('Check for updates');
   up.addEventListener('click', async () => {
     if (st.update) { window.qazi.updateInstall(); return; }
-    up.textContent = 'Checking…';
+    up.textContent = tr('Checking…');
     const r = await window.qazi.updateCheck();
     if (r.startsWith('ready')) { st.update = r.slice(6); gearBadge.classList.add('on'); renderStack(); return; }
-    else up.textContent = r === 'none' ? 'Up to date' : 'Could not check';
+    else up.textContent = r === 'none' ? tr('Up to date') : tr('Could not check');
   });
   info.appendChild(up);
   stackList.appendChild(info);
 }
 // What Peeky can do: one row per feature, under the pill. A click on a row tries the thing itself.
 const TOUR = [
-  ['note', 'Now playing', 'Play something: cover, title and controls appear here'],
-  ['bell', 'Notifications', 'One line on the pill. Click it to open that chat', 'inbox'],
-  ['link', 'Smart copy', 'Copy a link, a sum or a date, then click the line'],
-  ['tray', 'File shelf', 'Drop files on the pill. Drag them out when you need them'],
-  ['scan', 'Text grab', 'Drag a box on the screen, the text is copied', 'ocr', 'Ctrl Alt T'],
-  ['jot', 'Quick note', 'One line. "call Ali in 20m" becomes a reminder', 'notes', 'Ctrl Alt N'],
-  ['clipboard', 'Clipboard history', 'Everything you copied, with images and pins', 'clips'],
-  ['key', 'Passwords', 'Makes one, asks what it is for, keeps it encrypted', 'vault'],
-  ['wall', 'App firewall', 'Pick a program, cut it off the internet', 'netlock'],
-  ['stop', 'Windows updates', 'One switch in Settings stops them for good', 'settings'],
-  ['timer', 'Timer', 'Stays in sight while it runs', 'timer'],
-  ['gear', 'Themes and settings', 'Liquid skins, Venom, and every switch', 'settings'],
+  ['note', tr('Now playing'), tr('Play something: cover, title and controls appear here')],
+  ['bell', tr('Notifications'), tr('One line on the pill. Click it to open that chat'), 'inbox'],
+  ['link', tr('Smart copy'), tr('Copy a link, a sum or a date, then click the line')],
+  ['tray', tr('File shelf'), tr('Drop files on the pill. Drag them out when you need them')],
+  ['scan', tr('Text grab'), tr('Drag a box on the screen, the text is copied'), 'ocr', 'Ctrl Alt T'],
+  ['jot', tr('Quick note'), tr('One line. "call Ali in 20m" becomes a reminder'), 'notes', 'Ctrl Alt N'],
+  ['clipboard', tr('Clipboard history'), tr('Everything you copied, with images and pins'), 'clips'],
+  ['key', tr('Passwords'), tr('Makes one, asks what it is for, keeps it encrypted'), 'vault'],
+  ['wall', tr('App firewall'), tr('Pick a program, cut it off the internet'), 'netlock'],
+  ['stop', tr('Windows updates'), tr('One switch in Settings stops them for good'), 'settings'],
+  ['timer', 'Timer', tr('Stays in sight while it runs'), 'timer'],
+  ['gear', tr('Themes and settings'), tr('Liquid skins, Venom, and every switch'), 'settings'],
 ];
 function renderTour() {
   $('#stack-clear').classList.add('hidden');
-  const head = document.createElement('div'); head.className = 'row empty wide'; head.textContent = 'Hover the pill to open its menu';
+  const head = document.createElement('div'); head.className = 'row empty wide'; head.textContent = tr('Hover the pill to open its menu');
   stackList.appendChild(head);
   TOUR.forEach(([icon, title, text, act, keys], i) => {
     const row = document.createElement('div'); row.className = 'row set sp tour' + (act ? ' can' : ''); row.style.setProperty('--i', Math.min(i + 1, 6));
@@ -2000,7 +2046,7 @@ function renderTour() {
     lbl.append(b, d); row.append(ic, lbl);
     if (keys) { const k = document.createElement('span'); k.className = 'keys'; k.textContent = keys; row.appendChild(k); }
     if (act) {
-      row.title = 'Try it';
+      row.title = tr('Try it');
       row.addEventListener('click', () => { st.holdUntil = Date.now() + 6000; const bt = $('[data-act="' + act + '"]'); if (act === 'ocr') setStack(false); if (bt) bt.click(); });
     }
     stackList.appendChild(row);
@@ -2059,6 +2105,7 @@ const applySettings = (s) => {
   if (s.netAlerts === false) { st.net = { online: true, vpn: '', proxy: false }; paintStatus(); }
   st.calendar = CALENDARS.includes(s.calendar) ? s.calendar : 'gregorian';
   st.face = s.face === 'clock' ? 'clock' : 'eyes';
+  st.lang = s.lang === 'fa' ? 'fa' : 'en'; applyLang();
   st.settings = s; st.lastUser = s.lastUser || '';
   st.gen.len = Number(s.vaultLength) || 18; st.gen.symbols = s.vaultSymbols !== false;
   if (st.stackOpen && st.stackKind === 'settings') { const y = stackList.scrollTop; renderStack(); stackList.scrollTop = y; }
@@ -2066,20 +2113,20 @@ const applySettings = (s) => {
   if (!s.toured && !toured) {        // the first start: say hello and offer the list of what it can do
     toured = true;
     setTimeout(() => {
-      showNotif({ app: 'Welcome', title: "Hi, I'm Peeky", body: 'Click to see what I can do', action: 'tour', long: true });
+      showNotif({ app: tr('Welcome'), title: tr("Hi, I'm Peeky"), body: tr('Click to see what I can do'), action: 'tour', long: true });
       window.qazi.setSetting('toured', true);
     }, 1800);
   }
   if (!s.dndHint && !hinted) {       // one-time guide: Windows has no switch an app may flip, so point at it
     hinted = true;
     setTimeout(() => {
-      showNotif({ app: 'Tip', title: 'Banners only here?', body: 'Click, then switch on "Do not disturb"', action: 'dnd', long: true });
+      showNotif({ app: tr('Tip'), title: tr('Banners only here?'), body: tr('Click, then switch on "Do not disturb"'), action: 'dnd', long: true });
       window.qazi.hintShown();
     }, 3500);
   }
 };
 // something was copied: show what, for a moment (can be switched off in Settings)
-// Smart copy: some things are worth more than "Copied". A link can be opened, a sum has an answer, a date has
+// Smart copy: some things are worth more than tr("Copied"). A link can be opened, a sum has an answer, a date has
 // its twin in the other calendar, a colour can be seen. One click on the line does the obvious thing.
 function calc(src) {
   const s = src.replace(/×/g, '*').replace(/÷/g, '/').replace(/,(?=\d{3}(\D|$))/g, '').replace(/\s+/g, '');
@@ -2114,7 +2161,7 @@ function smart(raw) {
   const copyIt = (v) => () => window.qazi.copy(v);
   if (/^https?:\/\/[^\s"<>]+$/i.test(t)) {
     let host = t; try { host = new URL(t).host.replace(/^www\./, ''); } catch { return null; }
-    return { icon: 'link', title: host, text: 'click to open', tone: 'blue pop', act: () => window.qazi.openUrl(t) };
+    return { icon: 'link', title: host, text: tr('click to open'), tone: 'blue pop', act: () => window.qazi.openUrl(t) };
   }
   let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(t);
   if (m) {
@@ -2142,7 +2189,7 @@ function smart(raw) {
     const v = calc(t);
     if (v === null) return null;
     const out = String(Math.round(v * 1e8) / 1e8);
-    return { icon: 'calc', title: '= ' + Number(out).toLocaleString('en', { maximumFractionDigits: 8 }), text: 'click to copy', act: copyIt(out) };
+    return { icon: 'calc', title: '= ' + Number(out).toLocaleString('en', { maximumFractionDigits: 8 }), text: tr('click to copy'), act: copyIt(out) };
   }
   return null;
 }
@@ -2159,15 +2206,15 @@ async function readPersian(png) {
   return [d.text || '', d.confidence || 0];
 }
 window.qazi.onOcrRead(async (m) => {
-  showHud('scan', 'Reading…', '', 9000, 'faded');
+  showHud('scan', tr('Reading…'), '', 9000, 'faded');
   let text = '', conf = 0;
   try { [text, conf] = await readPersian(m.png); } catch (e) { window.__ocrErr = String(e && e.message || e); ocrWorker = null; }
   window.qazi.ocrDone(text, conf);
 });
 window.qazi.onOcr((r) => {
   st.muteClipUntil = Date.now() + 1500;
-  if (r.ok) showHud('scan', 'Text copied', String(r.text).replace(/\s+/g, ' '), 2800, 'green pop');
-  else showHud('scan', 'Text grab', r.why || 'Nothing found', 2400, 'faded');
+  if (r.ok) showHud('scan', tr('Text copied'), String(r.text).replace(/\s+/g, ' '), 2800, 'green pop');
+  else showHud('scan', tr('Text grab'), r.why || tr('Nothing found'), 2400, 'faded');
 });
 window.qazi.onClip((c) => {
   if (Date.now() < st.muteClipUntil) return;
@@ -2178,18 +2225,18 @@ window.qazi.onClip((c) => {
     st.hudAct = s.act; views.hud.classList.add('act');
     return;
   }
-  if (c.kind === 'text') showHud('copy', 'Copied', c.preview, 1500);
-  else if (c.kind === 'image') showHud('image', 'Copied', 'image', 1400);
-  else if (c.kind === 'files') showHud('file', 'Copied', 'files', 1400);
-  else showHud('copy', 'Copied', '', 1200);
+  if (c.kind === 'text') showHud('copy', tr('Copied'), c.preview, 1500);
+  else if (c.kind === 'image') showHud('image', tr('Copied'), tr('image'), 1400);
+  else if (c.kind === 'files') showHud('file', tr('Copied'), tr('files'), 1400);
+  else showHud('copy', tr('Copied'), '', 1200);
 });
 // a browser download finished: one line, click to open it
 window.qazi.onDownload((d) => {
-  showNotif({ app: 'Download finished', title: d.name, body: d.size + (d.risky ? ' · click to show in folder' : ' · click to open'), icon: d.icon, action: 'download', path: d.path });
+  showNotif({ app: tr('Download finished'), title: d.name, body: tr(d.risky ? '{size} · click to show in folder' : '{size} · click to open', { size: d.size }), icon: d.icon, action: 'download', path: d.path });
 });
 window.qazi.onSettings(applySettings);
 window.qazi.getSettings().then(applySettings);
 window.qazi.wupdateStatus().then((r) => { if (r && r.blocked !== null && r.blocked !== undefined) st.wupdate.blocked = !!r.blocked; });
-paintVol(); tick(); updateBadge(); paintStatus(); render();
+applyLang(); paintVol(); tick(); updateBadge(); paintStatus(); render();
 window.__qazi = { st, timer, showNotif, onNotif, onMedia, render, setStack, showHud, setShelf, quickNote, parseReminder, guessSite, emote, ask, tick, smart, calc, jalaliToGregorian, levels, fake: (v) => { st.fakeLevels = v; } };   // debug hooks
 })();

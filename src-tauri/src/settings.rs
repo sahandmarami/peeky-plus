@@ -90,6 +90,11 @@ pub fn apply(key: &str, value: &Value) {
                 put(key, v.into());
             }
         }
+        "lang" => {
+            if let Some(v) = value.as_str().filter(|v| ["en", "fa"].contains(v)) {
+                put(key, v.into());
+            }
+        }
         "skin" => {
             if let Some(v) = value.as_str().filter(|v| THEMES.contains(v)) {
                 put(key, v.into());

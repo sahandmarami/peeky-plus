@@ -1,0 +1,70 @@
+name: Sync upstream
+# Once a week (or on demand: the "Run workflow" button): try to merge the original project's changes
+# (raminturne/peeky) into this fork. Nothing lands on main by itself — a clean merge becomes a review PR;
+# a conflicted merge is aborted and reported as an issue, so the fork's own features can never be lost.
+on:
+  schedule:
+    - cron: "0 3 * * 1"     # Mondays 03:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Try a clean merge of upstream/main
+        id: merge
+        continue-on-error: true
+        run: |
+          git config user.name "peeky-plus-sync"
+          git config user.email "actions@users.noreply.github.com"
+          git remote add upstream https://github.com/raminturne/peeky.git
+          git fetch upstream main
+          git checkout -B upstream-sync origin/main
+          if git merge upstream/main --no-edit; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open (or refresh) a PR with the clean merge
+        if: steps.merge.outputs.clean == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push -f origin upstream-sync
+          N=$(gh pr list --head upstream-sync --state open --json number -q 'length')
+          if [ "$N" = "0" ]; then
+            gh pr create --base main --head upstream-sync \
+              --title "Changes from the original Peeky are ready" \
+              --body "A clean merge of raminturne/peeky \`main\` into this fork. This fork's features (Windows-Update blocker, clipboard pins, per-app firewall, Persian UI) are all kept — the merge only adds what changed upstream. Review and merge, then tag a new version to build a release."
+          else
+            echo "the open PR was refreshed with the latest upstream state"
+          fi
+
+      - name: Report a conflicted merge as an issue
+        if: steps.merge.outputs.clean == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git log --oneline upstream/main -15 | sed 's/^/- /' > body.md
+          cat >> body.md <<'EOT'
+
+          The weekly merge of `raminturne/peeky` hit conflicts and was **aborted** — nothing in this repo was touched.
+          To resolve by hand: `git remote add upstream https://github.com/raminturne/peeky.git && git fetch upstream && git merge upstream/main`,
+          fix the marked files, and keep this fork's side (the features live in `wupdate.rs`, `netlock.rs`, `elevate.rs`,
+          `ui/strings.js` and the `tr(...)` calls in `ui/app.js`).
+          EOT
+          N=$(gh issue list --state open --search "Upstream merge needs a human in:title" --json number -q 'length')
+          if [ "$N" = "0" ]; then
+            gh issue create --title "Upstream merge needs a human" --body-file body.md
+          fi
