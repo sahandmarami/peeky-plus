@@ -175,22 +175,24 @@ pub fn set(path: &str, on: bool) -> Value {
 
     let rule = rule_name(path);
     let quoted = format!("'{}'", path.replace('\'', "''")); // PowerShell single-quote escaping
+    // The Firewall cmdlets (not netsh) do the work: with $ErrorActionPreference = 'Stop' any failure of
+    // New-NetFirewallRule lands in the catch and is reported honestly, where netsh only left an exit code.
     let script = if on {
         format!(
             r#"$ErrorActionPreference = 'Stop'
 try {{
-  netsh advfirewall firewall delete rule name='{rule}' | Out-Null
-  netsh advfirewall firewall add rule name='{rule}' dir=out action=block program={quoted} enable=yes profile=any | Out-Null
-  $a = $LASTEXITCODE
-  netsh advfirewall firewall add rule name='{rule}' dir=in action=block program={quoted} enable=yes profile=any | Out-Null
-  if ($a -eq 0 -and $LASTEXITCODE -eq 0) {{ Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii }} else {{ Set-Content -Path 'RESULT-FILE' -Value 'fail' -Encoding Ascii }}
+  $n = '{rule}'
+  Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+  New-NetFirewallRule -DisplayName $n -Direction Outbound -Action Block -Program {quoted} -Profile Any | Out-Null
+  New-NetFirewallRule -DisplayName $n -Direction Inbound -Action Block -Program {quoted} -Profile Any | Out-Null
+  Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
 }} catch {{ Set-Content -Path 'RESULT-FILE' -Value 'fail' -Encoding Ascii }}
 "#
         )
     } else {
         format!(
             r#"$ErrorActionPreference = 'Continue'
-netsh advfirewall firewall delete rule name='{rule}' | Out-Null
+try {{ Get-NetFirewallRule -DisplayName '{rule}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue }} catch {{}}
 Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
 "#
         )
@@ -198,6 +200,9 @@ Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
     let word = if on { "on" } else { "off" };
     let path_owned = path.to_string(); // the watcher thread outlives this call, so it takes its own copy
     elevate::run(&script, "netlock", move |status| {
+        // the switch must say the truth AND say what happened: the page gets an explicit result,
+        // success or failure, so a silently bouncing switch is never the only sign
+        sys::helper(json!({ "t": "netlockresult", "ok": status == "ok", "on": on }));
         if status != "ok" {
             // the rules were not written: take the change back so the switch does not lie
             let mut l = load_blocked();

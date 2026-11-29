@@ -37,15 +37,17 @@ pub fn run(script: &str, tag: &str, on_result: impl Fn(&str) + Send + 'static) {
     }
     let tag = tag.to_string();
     std::thread::spawn(move || {
-        for _ in 0..300 {
-            // up to 90 s: the prompt may wait for the user, the work itself takes seconds
+        for _ in 0..720 {
+            // up to 6 minutes: the prompt may sit unanswered for a long while (the user reads the
+            // screen first), the work itself takes seconds. A short watch would report a timeout
+            // while the approved run was still on its way.
             if let Ok(t) = std::fs::read_to_string(&res) {
                 let _ = std::fs::remove_file(&res);
                 let status = if t.trim() == "ok" { "ok" } else { "fail" };
                 on_result(status);
                 return;
             }
-            std::thread::sleep(Duration::from_millis(300));
+            std::thread::sleep(Duration::from_millis(500));
         }
         on_result("timeout");
     });

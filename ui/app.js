@@ -789,17 +789,19 @@ window.qazi.onHelper((m) => {
   else if (m.t === 'wupdate') {
     st.wupdate.busy = false;
     if (m.blocked === null || m.blocked === undefined) {
-      showHud('shield', tr('Windows updates'), 'Not changed — the prompt was dismissed', 3000, 'faded');
+      showHud('shield', tr('Windows updates'), tr('Not changed — the prompt was dismissed'), 3000, 'faded');
     } else {
       st.wupdate.blocked = !!m.blocked;
-      showHud('shield', tr('Windows updates'), m.blocked ? 'Blocked — nothing downloads or installs any more' : 'Back to normal, updates run again', 3600, m.blocked ? 'green pop' : 'faded');
+      showHud('shield', tr('Windows updates'), m.blocked ? tr('Blocked — nothing downloads or installs any more') : tr('Back to normal, updates run again'), 3600, m.blocked ? 'green pop' : 'faded');
       emote(m.blocked ? 'happy' : 'blink', 1200);
     }
     if (st.stackOpen && st.stackKind === 'settings') renderStack();
   }
-  else if (m.t === 'netlockfail') {
-    st.netlock.busy = false;
-    showHud('wall', tr('Not changed'), tr('the firewall rules were not applied'), 2800, 'red');
+  else if (m.t === 'netlockresult') {
+    // the elevated run answered: say so, instead of letting the switch silently snap back
+    showHud('wall', tr('App firewall'),
+      m.ok ? (m.on ? tr('Its internet is now blocked') : tr('Its internet is back on')) : tr('Not applied — try the admin prompt again'),
+      3600, m.ok ? 'green pop' : 'red');
   }
   else if (m.t === 'vol') {
     if (Date.now() - st.volLocalAt < 1000) return;       // echo of our own scrolling

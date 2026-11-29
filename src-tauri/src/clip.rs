@@ -1,4 +1,6 @@
 // The clipboard: a short "Copied" preview, and a history of copied texts and pictures (pinned ones are kept).
+// The history takes everything that is copied — plain text, pictures, and also secrets: passwords copied from
+// the vault go in without an on-screen preview, so they are kept but never flashed on the display.
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
@@ -103,18 +105,26 @@ pub fn write_text(text: &str) -> bool {
         set_bytes(CF_UNICODETEXT, &utf16_bytes(text))
     }
 }
-/// For secrets: marked so that Windows' own clipboard history, cloud sync and other watchers leave it alone.
+/// For secrets: Windows' own clipboard history, cloud sync and other watchers are told to leave it
+/// alone — but Peeky's own history keeps it (the user asked for the full history, passwords included).
+/// No "Copied" preview is shown for it; the entry simply appears in the clipboard stack.
 pub fn write_private(text: &str) -> bool {
     QUIET_UNTIL.store(sys::now_ms() + 1500, SeqCst);
-    let Some(_c) = Clipboard::open() else { return false };
-    unsafe {
-        let _ = EmptyClipboard();
-        let ok = set_bytes(CF_UNICODETEXT, &utf16_bytes(text));
-        set_bytes(RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")), &[0]);
-        set_bytes(RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")), &0u32.to_le_bytes());
-        set_bytes(RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")), &0u32.to_le_bytes());
-        ok
+    let ok = {
+        let Some(_c) = Clipboard::open() else { return false };
+        unsafe {
+            let _ = EmptyClipboard();
+            let ok = set_bytes(CF_UNICODETEXT, &utf16_bytes(text));
+            set_bytes(RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")), &[0]);
+            set_bytes(RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory")), &0u32.to_le_bytes());
+            set_bytes(RegisterClipboardFormatW(w!("CanUploadToCloudClipboard")), &0u32.to_le_bytes());
+            ok
+        }
+    };
+    if ok && settings::flag("clipHistory") {
+        add(Body::Text(text.to_string()));
     }
+    ok
 }
 /// Empties the clipboard if it still holds exactly what we put there (used to forget a copied password).
 pub fn clear_if_unchanged(seq: u32) {
@@ -191,13 +201,12 @@ fn read_image() -> Option<Body> {
     }
 }
 
-/// Called when the clipboard sequence number moved.
+/// Called when the clipboard sequence number moved. Everything lands in the history — also what other
+/// programs marked as private (password managers and the like); only the app's own copies in the last
+/// moment are skipped, they are added where they are written (see write_private).
 pub fn changed() {
-    unsafe {
-        let private = has(RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"))) || has(RegisterClipboardFormatW(w!("Clipboard Viewer Ignore")));
-        if private || sys::now_ms() < QUIET_UNTIL.load(SeqCst) {
-            return; // password managers / our own copies
-        }
+    if sys::now_ms() < QUIET_UNTIL.load(SeqCst) {
+        return; // our own copies
     }
     let (keep, preview) = (settings::flag("clipHistory"), settings::flag("copyPreview"));
     let (text, image, files);

@@ -148,6 +148,9 @@ window.I18N = {
     'confirm the Windows prompt': 'پرس ویندوز را تأیید کنید',
     'Not changed': 'تغییری نکرد',
     'the firewall rules were not applied': 'قوانین فایروال اعمال نشد',
+    'Its internet is now blocked': 'اینترنتش بسته شد',
+    'Its internet is back on': 'اینترنتش دوباره باز شد',
+    'Not applied — try the admin prompt again': 'اعمال نشد؛ پرس مدیریت را دوباره امتحان کنید',
 
     // ---- settings
     'Language / زبان': 'زبان / Language',
@@ -198,6 +201,9 @@ window.I18N = {
     'Could not check': 'بررسی نشد',
     'Waiting for the admin prompt': 'در انتظار پرس مدیریت ویندوز',
     'Windows Update is stopped. Click to let it work again': 'به‌روزرسانی ویندوز بسته است؛ کلیک کنید تا دوباره کار کند',
+    'Blocked — nothing downloads or installs any more': 'بسته شد؛ دیگر هیچ چیزی دانلود یا نصب نمی‌شود',
+    'Back to normal, updates run again': 'به حالت عادی برگشت؛ به‌روزرسانی دوباره کار می‌کند',
+    'Not changed — the prompt was dismissed': 'تغییری نکرد — پرس ویندوز بی‌پاسخ بسته شد',
     'Stops Windows Update for good: services, policy, its scheduled tasks and the updates already queued. An admin prompt follows. A restart makes it final.':
       'به‌روزرسانی ویندوز را برای همیشه می‌بندد: سرویس‌ها، سیاست‌ها، کارهای زمان‌بندی‌شده و آپدیت‌هایی که در صف بودند. پرس مدیریت ویندوز می‌آید و یک ری‌استارت آن را قطعی می‌کند.',
 
