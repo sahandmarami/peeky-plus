@@ -171,11 +171,19 @@ impl Notifs {
     }
 
     fn announce(&mut self, n: &UserNotification, id: u32) {
+        // the first announcement leaves a trail in the log, so a crash shows exactly which step it died on
+        let first = self.first;
         let ts = n.CreationTime().map(|d| (d.UniversalTime - 116_444_736_000_000_000) / 10_000).unwrap_or(0).max(0);
         let info = notif_app_info(n).ok();
+        if first {
+            sys::log(&format!("announce: appinfo {}", if info.is_some() { "ok" } else { "unavailable" }));
+        }
         let display = info.as_ref().and_then(|a| display_info_of(a).ok());
         let app = display.as_ref().map(display_name_of).unwrap_or_default();
         let aumid = info.as_ref().map(aumid_of).unwrap_or_default();
+        if first {
+            sys::log(&format!("announce: names done (app={app:?}, aumid={aumid:?})"));
+        }
         let mut texts = Vec::new();
         if let Ok(visual) = n.Notification().and_then(|x| x.Visual()) {
             if let Ok(b) = KnownNotificationBindings::ToastGeneric().and_then(|name| visual.GetBinding(&name)) {
@@ -206,6 +214,9 @@ impl Notifs {
                     .as_ref()
                     .and_then(logo_of)
                     .map(|b| sys::b64(&b));
+                if first {
+                    sys::log(&format!("announce: logo {}", if icon.is_some() { "ok" } else { "none" }));
+                }
                 if icon.is_none() && app.contains("Telegram") {
                     icon = self.telegram_icon();
                 }

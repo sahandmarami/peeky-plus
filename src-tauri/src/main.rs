@@ -391,6 +391,18 @@ fn start_debug(win: tauri::WebviewWindow, dir: PathBuf) {
 }
 
 fn main() {
+    // a crash must leave a note: with panic = abort this hook is the only witness, and it runs first
+    std::panic::set_hook(Box::new(|info| {
+        let loc = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "panic".to_string()
+        };
+        sys::log(&format!("PANIC: {msg} ({loc})"));
+    }));
     let debug = std::env::var_os("ISLAND_DEBUG").map(PathBuf::from);
     let _ = sys::DEBUG_DIR.set(debug.clone());
     if let Some(y) = std::env::var("ISLAND_Y").ok().and_then(|v| v.parse::<isize>().ok()) {

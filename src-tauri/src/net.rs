@@ -1,6 +1,7 @@
 // Slow facts about the machine that the pill mentions when they change: is the internet reachable, is a VPN
 // or a system proxy on, and is some program using the microphone or the camera right now.
 use std::ffi::c_void;
+use std::sync::OnceLock;
 
 use serde_json::json;
 use windows::core::{HSTRING, PCWSTR, PWSTR};
@@ -73,6 +74,12 @@ fn online() -> bool {
 }
 /// The name of a network adapter that is up and looks like a VPN tunnel ("" when there is none).
 unsafe fn vpn() -> String {
+    // the first walk says so, start and finish: if the machine dies mid-walk the log shows it
+    static WALK: OnceLock<()> = OnceLock::new();
+    let first = WALK.set(()).is_ok();
+    if first {
+        sys::log("net: adapter walk start");
+    }
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     let mut size = 32 * 1024u32;
     let mut buf: Vec<u64> = Vec::new();
@@ -83,8 +90,14 @@ unsafe fn vpn() -> String {
             break;
         }
         if r != ERROR_BUFFER_OVERFLOW.0 {
+            if first {
+                sys::log(&format!("net: GetAdaptersAddresses failed ({r})"));
+            }
             return String::new();
         }
+    }
+    if first {
+        sys::log("net: adapter walk listed");
     }
     let text = |p: PWSTR| if p.is_null() { String::new() } else { p.to_string().unwrap_or_default() };
     let mut a = buf.as_ptr() as *const IpAdapterAddressesLh;
@@ -102,6 +115,9 @@ unsafe fn vpn() -> String {
         if ad.if_type == 23 || VPN_WORDS.iter().any(|w| both.contains(w)) {
             return if name.is_empty() { desc } else { name };
         }
+    }
+    if first {
+        sys::log("net: adapter walk done");
     }
     String::new()
 }
