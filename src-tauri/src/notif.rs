@@ -26,6 +26,92 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::media::{read_stream, wait};
 use crate::sys;
 
+// AppInfo belongs to the ApplicationModel namespace, and that one feature alone pushed the windows crate
+// past this build box's memory. These hand-rolled projections of just the three interfaces it needs (same
+// IIDs, same method order as the real ones) do the same job without compiling the whole namespace.
+#[repr(transparent)]
+#[derive(Clone, PartialEq, Eq)]
+struct IUserNotificationAppInfo(windows::core::IUnknown);
+unsafe impl Interface for IUserNotificationAppInfo {
+    type Vtable = IUserNotificationAppInfo_Vtbl;
+    const IID: GUID = GUID::from_u128(0xadf7e52f_4e53_42d5_9c33_eb5ea515b23e);
+}
+#[repr(C)]
+struct IUserNotificationAppInfo_Vtbl {
+    base__: windows::core::IInspectable_Vtbl,
+    Notification: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    AppInfo: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    Id: unsafe extern "system" fn(*mut c_void, *mut u32) -> windows::core::HRESULT,
+    CreationTime: unsafe extern "system" fn(*mut c_void, *mut i64) -> windows::core::HRESULT,
+}
+#[repr(transparent)]
+#[derive(Clone, PartialEq, Eq)]
+struct IAppInfo(windows::core::IUnknown);
+unsafe impl Interface for IAppInfo {
+    type Vtable = IAppInfo_Vtbl;
+    const IID: GUID = GUID::from_u128(0xcf7f59b3_6a09_4de8_a6c0_5792d56880d1);
+}
+#[repr(C)]
+struct IAppInfo_Vtbl {
+    base__: windows::core::IInspectable_Vtbl,
+    Id: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    AppUserModelId: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    DisplayInfo: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    PackageFamilyName: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+}
+#[repr(transparent)]
+#[derive(Clone, PartialEq, Eq)]
+struct IAppDisplayInfo(windows::core::IUnknown);
+unsafe impl Interface for IAppDisplayInfo {
+    type Vtable = IAppDisplayInfo_Vtbl;
+    const IID: GUID = GUID::from_u128(0x1aeb1103_e4d4_41aa_a4f6_c4a276e79eac);
+}
+#[repr(C)]
+struct IAppDisplayInfo_Vtbl {
+    base__: windows::core::IInspectable_Vtbl,
+    DisplayName: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    Description: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> windows::core::HRESULT,
+    GetLogo: unsafe extern "system" fn(*mut c_void, Size, *mut *mut c_void) -> windows::core::HRESULT,
+}
+
+fn notif_app_info(n: &UserNotification) -> windows::core::Result<IAppInfo> {
+    let i: IUserNotificationAppInfo = n.cast()?;
+    unsafe {
+        let mut out = core::mem::zeroed();
+        (Interface::vtable(&i).AppInfo)(Interface::as_raw(&i), &mut out).and_then(|| windows::core::Type::from_abi(out))
+    }
+}
+fn display_info_of(a: &IAppInfo) -> windows::core::Result<IAppDisplayInfo> {
+    unsafe {
+        let mut out = core::mem::zeroed();
+        (Interface::vtable(a).DisplayInfo)(Interface::as_raw(a), &mut out).and_then(|| windows::core::Type::from_abi(out))
+    }
+}
+fn aumid_of(a: &IAppInfo) -> String {
+    let h: Option<HSTRING> = unsafe {
+        let mut s = core::mem::zeroed();
+        (Interface::vtable(a).AppUserModelId)(Interface::as_raw(a), &mut s).map(|| core::mem::transmute(s)).ok()
+    };
+    h.map(|h| h.to_string()).unwrap_or_default()
+}
+fn display_name_of(d: &IAppDisplayInfo) -> String {
+    let h: Option<HSTRING> = unsafe {
+        let mut s = core::mem::zeroed();
+        (Interface::vtable(d).DisplayName)(Interface::as_raw(d), &mut s).map(|| core::mem::transmute(s)).ok()
+    };
+    h.map(|h| h.to_string()).unwrap_or_default()
+}
+fn logo_of(d: &IAppDisplayInfo) -> Option<Vec<u8>> {
+    unsafe {
+        let mut out = core::mem::zeroed();
+        (Interface::vtable(d).GetLogo)(Interface::as_raw(d), Size { Width: 48.0, Height: 48.0 }, &mut out)
+            .and_then(|| windows::core::Type::from_abi(out))
+            .ok()
+    }
+    .and_then(|logo: windows::Storage::Streams::RandomAccessStreamReference| read_stream(logo.OpenReadAsync()))
+}
+
+
 pub struct Notifs {
     listener: Option<UserNotificationListener>,
     ok: bool,
@@ -86,10 +172,10 @@ impl Notifs {
 
     fn announce(&mut self, n: &UserNotification, id: u32) {
         let ts = n.CreationTime().map(|d| (d.UniversalTime - 116_444_736_000_000_000) / 10_000).unwrap_or(0).max(0);
-        let info = n.AppInfo().ok();
-        let display = info.as_ref().and_then(|a| a.DisplayInfo().ok());
-        let app = display.as_ref().and_then(|d| d.DisplayName().ok()).map(|s| s.to_string()).unwrap_or_default();
-        let aumid = info.as_ref().and_then(|a| a.AppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default();
+        let info = notif_app_info(n).ok();
+        let display = info.as_ref().and_then(|a| display_info_of(a).ok());
+        let app = display.as_ref().map(display_name_of).unwrap_or_default();
+        let aumid = info.as_ref().map(aumid_of).unwrap_or_default();
         let mut texts = Vec::new();
         if let Ok(visual) = n.Notification().and_then(|x| x.Visual()) {
             if let Ok(b) = KnownNotificationBindings::ToastGeneric().and_then(|name| visual.GetBinding(&name)) {
@@ -118,8 +204,7 @@ impl Notifs {
             } else {
                 icon = display
                     .as_ref()
-                    .and_then(|d| d.GetLogo(Size { Width: 48.0, Height: 48.0 }).ok())
-                    .and_then(|logo| read_stream(logo.OpenReadAsync()))
+                    .and_then(logo_of)
                     .map(|b| sys::b64(&b));
                 if icon.is_none() && app.contains("Telegram") {
                     icon = self.telegram_icon();
