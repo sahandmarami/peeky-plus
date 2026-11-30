@@ -390,8 +390,41 @@ fn start_debug(win: tauri::WebviewWindow, dir: PathBuf) {
     });
 }
 
+// ---------------------------------------------------------------- the pill window (rebuilt when killed)
+fn spawn_pill(app: &tauri::AppHandle, debug: &Option<PathBuf>) -> tauri::Result<tauri::WebviewWindow> {
+    let mut wb = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
+        .title(sys::APP_NAME)
+        .inner_size(hit::WIN_W, hit::WIN_H)
+        .position(0.0, 0.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .disable_drag_drop_handler()
+        // the pill animates and keeps time even when Windows thinks nobody is looking at it
+        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required");
+    if let Some(d) = debug {
+        wb = wb.data_directory(d.join("webview"));
+    }
+    let win = wb.build()?;
+    sys::set_hwnd(HWND(win.hwnd()?.0));
+    hit::set_interactive(false);
+    unsafe {
+        let _ = ShowWindow(sys::hwnd(), SW_SHOWNOACTIVATE);
+    }
+    shelf::hook_webview(&win);
+    Ok(win)
+}
+
 fn main() {
-    // a crash must leave a note: with panic = abort this hook is the only witness, and it runs first
+    // a crash must leave a note: with panic = abort the panic hook and the hard-crash filter are the
+    // only witnesses, and both run before the process dies
     std::panic::set_hook(Box::new(|info| {
         let loc = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
@@ -403,6 +436,22 @@ fn main() {
         };
         sys::log(&format!("PANIC: {msg} ({loc})"));
     }));
+    sys::arm_crash_logger();
+    // a heartbeat for the first minute: if the log stops while nothing above fired, something outside
+    // the app (antivirus) ended it
+    std::thread::spawn(|| {
+        for i in 1..=12 {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            sys::log(&format!("alive: {}s", i * 5));
+        }
+    });
+    match std::env::current_exe() {
+        Ok(exe) => {
+            let size = std::fs::metadata(&exe).map(|m| m.len()).unwrap_or(0);
+            sys::log(&format!("starting Wink v{} ({}, {size} bytes)", env!("CARGO_PKG_VERSION"), exe.display()));
+        }
+        Err(_) => sys::log(&format!("starting Wink v{}", env!("CARGO_PKG_VERSION"))),
+    }
     let debug = std::env::var_os("ISLAND_DEBUG").map(PathBuf::from);
     let _ = sys::DEBUG_DIR.set(debug.clone());
     if let Some(y) = std::env::var("ISLAND_Y").ok().and_then(|v| v.parse::<isize>().ok()) {
@@ -412,11 +461,12 @@ fn main() {
     hit::HOTKEY_WANTED.store(settings::flag("noteHotkey") && debug.is_none(), SeqCst);
 
     let mut builder = tauri::Builder::default();
+    let run_dbg = debug.clone(); // the setup closure takes `debug`; the run event handler wants its own
     if debug.is_none() {
         // launching the app again opens its settings
         builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| sys::emit("open", "settings")));
     }
-    builder
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             set_interactive, set_typing, lost_click, media, seek, set_volume, toggle_mute, set_viz, notif_act, notif_dismiss, notif_clear,
             clips_get, clip_copy, clip_pin, clip_remove, clips_clear, copy_text,
@@ -428,35 +478,11 @@ fn main() {
         ])
         .setup(move |app| {
             let _ = sys::APP.set(app.handle().clone());
-            let mut wb = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
-                .title(sys::APP_NAME)
-                .inner_size(hit::WIN_W, hit::WIN_H)
-                .position(0.0, 0.0)
-                .decorations(false)
-                .transparent(true)
-                .shadow(false)
-                .resizable(false)
-                .maximizable(false)
-                .minimizable(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .focused(false)
-                .visible(false)
-                .disable_drag_drop_handler()
-                // the pill animates and keeps time even when Windows thinks nobody is looking at it
-                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required");
-            if let Some(d) = &debug {
-                wb = wb.data_directory(d.join("webview"));
-            }
-            let win = wb.build()?;
-            sys::set_hwnd(HWND(win.hwnd()?.0));
-            hit::set_interactive(false);
+            let win = spawn_pill(app.handle(), &debug)?;
+            sys::log("window up");
             hit::start();
-            unsafe {
-                let _ = ShowWindow(sys::hwnd(), SW_SHOWNOACTIVATE);
-            }
-            shelf::hook_webview(&win);
             create_tray(app)?;
+            sys::log("tray ready");
             settings::ensure_autostart();
             std::thread::spawn(|| {
                 for s in [5, 55] {
@@ -478,6 +504,27 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the island");
+        .build(tauri::generate_context!())
+        .expect("error while building the island");
+    // every exit and every window death gets logged: a silent exit with no HARD CRASH / PANIC line
+    // above it means something outside the app ended it
+    app.run(move |app, event| match event {
+        tauri::RunEvent::ExitRequested { code, api, .. } => {
+            sys::log(&format!("exit requested (code {code:?})"));
+            if code.is_none() {
+                api.prevent_exit(); // a dying pill window must not take the whole island down
+            }
+        }
+        tauri::RunEvent::Exit => sys::log("exit"),
+        tauri::RunEvent::WindowEvent { label, event, .. } => {
+            if label == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                sys::log("pill window destroyed — rebuilding");
+                match spawn_pill(app, &run_dbg) {
+                    Ok(_) => sys::log("pill window rebuilt"),
+                    Err(e) => sys::log(&format!("pill window rebuild failed: {e}")),
+                }
+            }
+        }
+        _ => {}
+    });
 }

@@ -146,6 +146,45 @@ pub fn log(msg: &str) {
     }
 }
 
+// SetUnhandledExceptionFilter hides behind the enormous Win32_System_Kernel feature, which this build box
+// cannot afford to compile — so, like the adapter walk in net.rs, it is projected by hand (same dll, same ABI).
+#[repr(C)]
+struct ExceptionRecord {
+    code: i32,
+    flags: u32,
+    inner: *mut ExceptionRecord,
+    address: *mut c_void,
+    count: u32,
+    info: [usize; 15],
+}
+#[repr(C)]
+struct ExceptionPointers {
+    record: *mut ExceptionRecord,
+    context: *mut c_void,
+}
+type TopLevelFilter = Option<unsafe extern "system" fn(*mut ExceptionPointers) -> i32>;
+windows::core::link!("kernel32.dll" "system" fn SetUnhandledExceptionFilter(filter: TopLevelFilter) -> TopLevelFilter);
+
+// the last witness for deaths that are not Rust panics (access violations and friends): the filter runs
+// before the process dies, so the log says what the fault was and roughly where
+unsafe extern "system" fn hard_crash(ep: *mut ExceptionPointers) -> i32 {
+    let (code, addr) = if ep.is_null() {
+        (0, 0usize)
+    } else {
+        let r = unsafe { (*ep).record };
+        if r.is_null() {
+            (0, 0usize)
+        } else {
+            (unsafe { (*r).code }, unsafe { (*r).address } as usize)
+        }
+    };
+    log(&format!("HARD CRASH: exception {code:#010x} at {addr:#x}"));
+    0 // EXCEPTION_CONTINUE_SEARCH: nothing is fixed up, only recorded
+}
+pub fn arm_crash_logger() {
+    unsafe { SetUnhandledExceptionFilter(Some(hard_crash)); }
+}
+
 // ---------------------------------------------------------------- windows
 pub fn class_of(h: HWND) -> String {
     let mut b = [0u16; 128];
