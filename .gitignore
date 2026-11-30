@@ -20,3 +20,6 @@ node_modules/
 # local build machine settings
 src-tauri/.cargo
 .cargo/
+
+# windows SDK cache from the cross builds
+/.xwin-cache/
