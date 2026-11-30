@@ -20,8 +20,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-pub const APP_NAME: &str = "Peeky";
-pub const OLD_NAME: &str = "Qazi Island"; // what the app was called before 2.1: its data folder and autostart entry are taken over
+pub const APP_NAME: &str = "Wink";
+pub const OLD_NAME: &str = "Peeky"; // what the app was called before 2.4: its data folder and autostart entry are taken over
+// the name before that (2.1-2.3 came from the same folder, so only the registry keys remain to clean)
+pub const OLDEST_NAME: &str = "Qazi Island";
 
 pub static APP: OnceLock<AppHandle> = OnceLock::new();
 pub static DEBUG_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -98,9 +100,19 @@ pub fn data_dir() -> PathBuf {
             CARRY.call_once(|| {
                 if old.exists() {
                     let _ = std::fs::create_dir_all(&dir);
-                    for name in ["notes.json", "vault.bin", "clips.json", "settings.json"] {
+                    for name in ["notes.json", "vault.bin", "clips.json", "settings.json", "firewall.json"] {
                         if !dir.join(name).exists() && old.join(name).exists() {
                             let _ = std::fs::copy(old.join(name), dir.join(name));
+                        }
+                    }
+                    // pinned clipboard pictures live in a folder of their own
+                    let clips = dir.join("clips");
+                    if !clips.exists() && old.join("clips").exists() {
+                        let _ = std::fs::create_dir_all(&clips);
+                        if let Ok(rd) = std::fs::read_dir(old.join("clips")) {
+                            for e in rd.flatten() {
+                                let _ = std::fs::copy(e.path(), clips.join(e.file_name()));
+                            }
                         }
                     }
                 }
@@ -112,7 +124,7 @@ pub fn data_dir() -> PathBuf {
     dir
 }
 pub fn temp_dir() -> PathBuf {
-    std::env::temp_dir().join("PeekyShelf")
+    std::env::temp_dir().join("WinkShelf")
 }
 
 /// A small rolling log: only unusual things are written (a click that never arrived, a window sitting on top…).

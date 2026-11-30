@@ -331,7 +331,7 @@ fn debug_out(text: String) {
 
 // ---------------------------------------------------------------- tray
 fn tray_rgba() -> Vec<u8> {
-    // a black pill with two eyes
+    // a black pill with one open eye and one winking shut
     const S: i32 = 32;
     let mut buf = vec![0u8; (S * S * 4) as usize];
     for y in 0..S {
@@ -341,10 +341,11 @@ fn tray_rgba() -> Vec<u8> {
             if (x - cx).pow(2) + (y - 16).pow(2) <= 64 {
                 buf[i..i + 4].copy_from_slice(&[12, 12, 14, 255]);
             }
-            for ex in [11.5f32, 20.5] {
-                if ((x as f32 - ex) / 2.6).powi(2) + ((y as f32 - 16.0) / 3.4).powi(2) <= 1.0 {
-                    buf[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
-                }
+            if ((x as f32 - 11.5) / 2.6).powi(2) + ((y as f32 - 16.0) / 3.4).powi(2) <= 1.0 {
+                buf[i..i + 4].copy_from_slice(&[255, 255, 255, 255]); // the open eye
+            }
+            if ((x as f32 - 20.5) / 3.4).powi(2) + ((y as f32 - 16.5) / 1.1).powi(2) <= 1.0 {
+                buf[i..i + 4].copy_from_slice(&[255, 255, 255, 255]); // the wink: a thin line
             }
         }
     }

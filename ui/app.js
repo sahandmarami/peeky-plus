@@ -353,7 +353,7 @@ side.addEventListener('click', () => {
     if (n.action === 'dnd') window.qazi.action('dnd');
     else if (n.action === 'download') window.qazi.openDownload(n.path);
     else if (n.action === 'update') window.qazi.updateInstall();
-    else if (n.action === 'whatsnew') window.qazi.openUrl('https://github.com/sahandmarami/peeky-plus/releases/tag/v' + n.version);
+    else if (n.action === 'whatsnew') window.qazi.openUrl('https://github.com/sahandmarami/wink/releases/tag/v' + n.version);
     else if (n.action === 'note') { st.holdUntil = Date.now() + 5000; setStack(true, 'notes'); }
     else if (n.action === 'tour') { st.holdUntil = Date.now() + 9000; st.revealUntil = Date.now() + 9000; setStack(true, 'tour'); }
     else if (n.aumid) { window.qazi.activate(n.id, n.aumid); dropHistory(n.id); }
@@ -397,7 +397,7 @@ views.notif.addEventListener('click', () => {
     if (n.action === 'dnd') window.qazi.action('dnd');
     else if (n.action === 'download') window.qazi.openDownload(n.path);
     else if (n.action === 'update') window.qazi.updateInstall();
-    else if (n.action === 'whatsnew') window.qazi.openUrl('https://github.com/sahandmarami/peeky-plus/releases/tag/v' + n.version);
+    else if (n.action === 'whatsnew') window.qazi.openUrl('https://github.com/sahandmarami/wink/releases/tag/v' + n.version);
     else if (n.action === 'note') { st.holdUntil = Date.now() + 5000; setStack(true, 'notes'); }
     else if (n.action === 'tour') { st.holdUntil = Date.now() + 9000; st.revealUntil = Date.now() + 9000; setStack(true, 'tour'); }
     else if (n.aumid) { window.qazi.activate(n.id, n.aumid); dropHistory(n.id); }
@@ -667,25 +667,56 @@ const THEMES = {
   ember: { name: 'Ember', pal: ['#a8081d', '#dc1230', '#ff4a3d'] },
   reactor: { name: 'Reactor', pal: ['#2f8f12', '#6fd61f', '#b6ff3a'] },
   venom: { name: 'Venom', pal: ['#3a3d47', '#8a8f9c', '#e6eaf2'] },
+  aurora: { name: 'Aurora', pal: ['#0b6e5d', '#2bbd96', '#7cf2cf'] },
+  sakura: { name: 'Sakura', pal: ['#93265c', '#d14a8a', '#ff9dc2'] },
   cloud: { name: 'Storm cloud', pal: ['#7f93b3', '#b9c8e0', '#ffffff'] },
   water: { name: 'Water', pal: ['#0b5fd6', '#1aa6e8', '#5fe0e6'] },
   lava: { name: 'Lava', pal: ['#e02a0c', '#ff7a18', '#ffd24a'] },
   ice: { name: 'Ice', pal: ['#5aa9e6', '#9fd3f7', '#e9f6ff'] },
 };
-const palette = DEFAULT_PAL;
+let palette = DEFAULT_PAL;      // changes with the album art when "Glow takes its colour..." is on
 let lookNow = null, lookDrawn = 'sky';
 function applyPal() {       // the accent colours (glow, switches) follow whatever the pill is wearing
   const p = THEMES[lookNow] ? THEMES[lookNow].pal : palette;
   const r = document.documentElement.style;
   r.setProperty('--c1', p[0]); r.setProperty('--c2', p[1]); r.setProperty('--c3', p[2]);
 }
+// Three shades (dark, mid, bright) of the cover's dominant colour, for the glow and the switches. The pill's
+// face itself never takes a cover colour — that was tried once and a brown cover made the text hard to read.
+function artPal(img) {
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d'); if (!g) return null;
+    g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let R = 0, G = 0, B = 0, w = 0, top = null, topw = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const mx = Math.max(d[i], d[i + 1], d[i + 2]), sat = mx - Math.min(d[i], d[i + 1], d[i + 2]);
+      const k = sat * mx;               // saturated and bright pixels speak loudest about the cover's colour
+      if (k < 1) continue;
+      R += d[i] * k; G += d[i + 1] * k; B += d[i + 2] * k; w += k;
+      if (k > topw) { topw = k; top = [d[i], d[i + 1], d[i + 2]]; }
+    }
+    if (!w || !top) return null;        // a grey cover says nothing about colour: keep the usual palette
+    const avg = [R / w, G / w, B / w];
+    const mix = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t));
+    const cap = (p) => p.map((v) => Math.max(0, Math.min(255, Math.round(v))));
+    return [cap(mix(avg, [0, 0, 0], 0.55)), cap(avg), cap(mix(top, [255, 255, 255], 0.15))];
+  } catch { return null; }
+}
 // The sky is always this violet, whatever the cover looks like (a cover's colours once turned it brown or gold).
 function setArt(b64) {
   const art = $('#art');
-  if (!b64) { art.style.backgroundImage = ''; art.innerHTML = svg('note'); return; }
+  if (!b64) { art.style.backgroundImage = ''; art.innerHTML = svg('note'); palette = DEFAULT_PAL; applyPal(); return; }
   const url = `data:image/png;base64,${b64}`;
   const img = new Image();
-  img.onload = () => { art.style.backgroundImage = `url(${url})`; art.innerHTML = ''; };
+  img.onload = () => {
+    art.style.backgroundImage = `url(${url})`; art.innerHTML = '';
+    if ((st.settings || {}).artAccent !== false) {
+      const p = artPal(img);
+      if (p) { palette = p; applyPal(); }
+    }
+  };
   img.onerror = () => setArt(null);
   img.src = url;
 }
@@ -773,7 +804,7 @@ window.qazi.onHelper((m) => {
     showNotif({ app: tr('Update'), title: tr('Version {v} is ready', { v: m.version }), body: tr('click to install now (it also installs by itself when you step away)'), action: 'update', long: true });
     if (st.stackOpen && st.stackKind === 'settings') renderStack();
   }
-  else if (m.t === 'updated') showNotif({ app: tr('Update'), title: tr('Peeky was updated to {v}', { v: m.version }), body: tr("click to see what's new"), action: 'whatsnew', version: m.version, long: true });
+  else if (m.t === 'updated') showNotif({ app: tr('Update'), title: tr('Wink was updated to {v}', { v: m.version }), body: tr("click to see what's new"), action: 'whatsnew', version: m.version, long: true });
   else if (m.t === 'net') {
     const was = st.net; st.net = { online: !!m.online, vpn: m.vpn || '', proxy: !!m.proxy }; paintStatus();
     if (m.first) return;
@@ -924,6 +955,8 @@ const LIQ = {
   ember: { bg: [12, 2, 4], lo: [150, 8, 22], hi: [255, 52, 40], spec: [255, 200, 170], thr: 0.78, speed: 1 },
   crystal: { bg: [9, 8, 46], lo: [44, 48, 205], hi: [140, 105, 255], spec: [236, 232, 255], thr: 0.45, speed: 0.8 },
   venom: { bg: [0, 0, 1], lo: [14, 15, 19], hi: [38, 41, 50], spec: [150, 156, 170], thr: 0.62, speed: 0.55 },
+  aurora: { bg: [2, 6, 10], lo: [8, 105, 92], hi: [45, 230, 185], spec: [215, 255, 242], thr: 0.58, speed: 0.65 },
+  sakura: { bg: [11, 3, 8], lo: [140, 35, 80], hi: [255, 118, 168], spec: [255, 225, 238], thr: 0.5, speed: 0.8 },
 };
 function paintLiquid(g, t, x0, x1, W, A, P) {
   const d = fimg.data, tt = t * 0.0006 * P.speed, scroll = t * 0.021 * P.speed;
@@ -1906,7 +1939,7 @@ function renderNetlock() {
 // the open stack in the new language at once (tr() at module load would freeze the boot-time language).
 const SETTINGS_UI = [
   ['lang', 'lang', 'Language / زبان'],
-  ['button', 'tour', 'What Peeky can do', 'Show me'],
+  ['button', 'tour', 'What Wink can do', 'Show me'],
   ['toggle', 'autoStart', 'Start with Windows'],
   ['toggle', 'autoUpdate', 'Update automatically'],
   ['sys', 'blockWinUpdate', 'Block Windows updates entirely'],
@@ -1915,8 +1948,9 @@ const SETTINGS_UI = [
   ['seg', 'calendar', 'Date', [['gregorian', 'Greg.'], ['shamsi', 'Shamsi'], ['shamsi-fa', 'شمسی'], ['both', 'Both']]],
   ['toggle', 'autoHide', 'Hide while a window is underneath'],
   ['toggle', 'hideVideo', 'Stay out of the way for videos'],
-  ['swatch', 'skin', 'Theme', ['black', 'nebula', 'crystal', 'ember', 'reactor', 'venom']],        // cloud, water, lava and ice are parked until they are finished
+  ['swatch', 'skin', 'Theme', ['black', 'nebula', 'crystal', 'ember', 'reactor', 'venom', 'aurora', 'sakura']],        // cloud, water, lava and ice are parked until they are finished
   ['toggle', 'musicReact', 'Theme reacts to music'],
+  ['toggle', 'artAccent', 'Glow takes its colour from the album art'],
   ['toggle', 'visuals', 'Night sky with music (black theme)'],
   ['step', 'notifSeconds', 'Notification stays for', 2, 10, 's'],
   ['button', 'dnd', "Hide Windows' own banners", 'Open'],
@@ -1939,7 +1973,7 @@ function renderSettings() {
     const l = document.createElement('span'); l.className = 'lbl';
     const b = document.createElement('b'); b.textContent = 'Version ' + st.update + ' is ready';
     const d = document.createElement('span'); d.className = 'dim';
-    d.textContent = s.autoUpdate !== false ? tr('Installs by itself when you step away') : tr('Takes a few seconds, then Peeky is back');
+    d.textContent = s.autoUpdate !== false ? tr('Installs by itself when you step away') : tr('Takes a few seconds, then Wink is back');
     l.append(b, d);
     const go = document.createElement('button'); go.className = 'go solid'; go.textContent = tr('Install now');
     go.addEventListener('click', () => { go.textContent = tr('Installing…'); window.qazi.updateInstall(); });
@@ -2009,8 +2043,14 @@ function renderSettings() {
     }
     stackList.appendChild(row);
   });
+  const dev = document.createElement('div'); dev.className = 'row set info';
+  dev.textContent = tr('Made by Sahand Marami');
+  const gh = document.createElement('button'); gh.className = 'go'; gh.textContent = tr('GitHub');
+  gh.addEventListener('click', () => window.qazi.openUrl('https://github.com/sahandmarami'));
+  dev.appendChild(gh);
+  stackList.appendChild(dev);
   const info = document.createElement('div'); info.className = 'row set info';
-  info.textContent = (s.appName || 'Peeky') + ' ' + (s.version || '');
+  info.textContent = (s.appName || 'Wink') + ' ' + (s.version || '');
   const up = document.createElement('button'); up.className = 'go'; up.textContent = st.update ? tr('Install {v}', { v: st.update }) : tr('Check for updates');
   up.addEventListener('click', async () => {
     if (st.update) { window.qazi.updateInstall(); return; }
@@ -2022,7 +2062,7 @@ function renderSettings() {
   info.appendChild(up);
   stackList.appendChild(info);
 }
-// What Peeky can do: one row per feature, under the pill. A click on a row tries the thing itself.
+// What Wink can do: one row per feature, under the pill. A click on a row tries the thing itself.
 // Labels are raw English, translated at render time (same reason as SETTINGS_UI above).
 const TOUR = [
   ['note', 'Now playing', 'Play something: cover, title and controls appear here'],
@@ -2103,7 +2143,7 @@ const applySettings = (s) => {
   st.deviceAlerts = s.deviceAlerts !== false;
   st.shelfOn = s.shelf !== false;
   st.visuals = s.visuals !== false;
-  st.skin = ['nebula', 'crystal', 'ember', 'reactor', 'venom'].includes(s.skin) ? s.skin : 'black';
+  st.skin = ['nebula', 'crystal', 'ember', 'reactor', 'venom', 'aurora', 'sakura'].includes(s.skin) ? s.skin : 'black';
   st.musicTheme = THEMES[s.musicTheme] ? s.musicTheme : 'sky';
   st.smartCopy = s.smartCopy !== false;
   st.react = s.musicReact !== false;
@@ -2118,7 +2158,7 @@ const applySettings = (s) => {
   if (!s.toured && !toured) {        // the first start: say hello and offer the list of what it can do
     toured = true;
     setTimeout(() => {
-      showNotif({ app: tr('Welcome'), title: tr("Hi, I'm Peeky"), body: tr('Click to see what I can do'), action: 'tour', long: true });
+      showNotif({ app: tr('Welcome'), title: tr("Hi, I'm Wink"), body: tr('Click to see what I can do'), action: 'tour', long: true });
       window.qazi.setSetting('toured', true);
     }, 1800);
   }

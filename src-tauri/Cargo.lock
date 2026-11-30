@@ -2459,8 +2459,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "peeky"
-version = "2.3.2"
+name = "wink"
+version = "2.4.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-compact",

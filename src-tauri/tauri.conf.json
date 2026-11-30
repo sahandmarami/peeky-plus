@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Peeky",
-  "identifier": "com.peeky.app",
+  "productName": "Wink",
+  "identifier": "com.wink.app",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,

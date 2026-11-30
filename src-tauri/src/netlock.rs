@@ -15,7 +15,10 @@ use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW,
 
 use crate::{elevate, sys};
 
-const RULE_PREFIX: &str = "Peeky Guard";
+const RULE_PREFIX: &str = "Wink Guard";
+/// The name the rules carried before 2.4 (it is removed alongside the new one, so a renamed rule
+/// never leaves an orphan behind).
+const OLD_PREFIX: &str = "Peeky Guard";
 const MAX_APPS: usize = 200;
 const MAX_ICONS: usize = 120;
 
@@ -174,6 +177,7 @@ pub fn set(path: &str, on: bool) -> Value {
     sys::emit("netlock", list());
 
     let rule = rule_name(path);
+    let old_rule = format!("{OLD_PREFIX} {}", &rule[RULE_PREFIX.len() + 1..]); // the 2.3 name for the same program
     let quoted = format!("'{}'", path.replace('\'', "''")); // PowerShell single-quote escaping
     // The Firewall cmdlets (not netsh) do the work: with $ErrorActionPreference = 'Stop' any failure of
     // New-NetFirewallRule lands in the catch and is reported honestly, where netsh only left an exit code.
@@ -183,6 +187,7 @@ pub fn set(path: &str, on: bool) -> Value {
 try {{
   $n = '{rule}'
   Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+  Get-NetFirewallRule -DisplayName '{old_rule}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
   New-NetFirewallRule -DisplayName $n -Direction Outbound -Action Block -Program {quoted} -Profile Any | Out-Null
   New-NetFirewallRule -DisplayName $n -Direction Inbound -Action Block -Program {quoted} -Profile Any | Out-Null
   Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
@@ -193,6 +198,7 @@ try {{
         format!(
             r#"$ErrorActionPreference = 'Continue'
 try {{ Get-NetFirewallRule -DisplayName '{rule}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue }} catch {{}}
+try {{ Get-NetFirewallRule -DisplayName '{old_rule}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue }} catch {{}}
 Set-Content -Path 'RESULT-FILE' -Value 'ok' -Encoding Ascii
 "#
         )

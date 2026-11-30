@@ -1,6 +1,6 @@
 [package]
-name = "peeky"
-version = "2.3.2"
+name = "wink"
+version = "2.4.0"
 edition = "2021"
 
 [build-dependencies]

@@ -106,7 +106,7 @@ pub fn write_text(text: &str) -> bool {
     }
 }
 /// For secrets: Windows' own clipboard history, cloud sync and other watchers are told to leave it
-/// alone — but Peeky's own history keeps it (the user asked for the full history, passwords included).
+/// alone — but Wink's own history keeps it (the user asked for the full history, passwords included).
 /// No "Copied" preview is shown for it; the entry simply appears in the clipboard stack.
 pub fn write_private(text: &str) -> bool {
     QUIET_UNTIL.store(sys::now_ms() + 1500, SeqCst);

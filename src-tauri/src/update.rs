@@ -15,14 +15,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 
 use crate::{settings, sys};
 
-const BASE: &str = "https://github.com/sahandmarami/peeky-plus/releases/latest/download";
+const BASE: &str = "https://github.com/sahandmarami/wink/releases/latest/download";
 /// The public half of the release-signing key (Ed25519). The private half lives only in the repository's secrets.
 const KEY: [u8; 32] = [28, 94, 9, 153, 18, 54, 97, 160, 102, 133, 130, 183, 129, 4, 236, 177, 215, 115, 199, 91, 123, 6, 11, 58, 126, 3, 122, 165, 33, 146, 137, 225];
 
 static READY: Mutex<Option<(String, PathBuf)>> = Mutex::new(None);
 
 fn dir() -> PathBuf {
-    let d = std::env::temp_dir().join("PeekyUpdate");
+    let d = std::env::temp_dir().join("WinkUpdate");
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -56,7 +56,7 @@ pub fn check() -> String {
     if !newer(&version, env!("CARGO_PKG_VERSION")) {
         return "none".into();
     }
-    let (Some(setup), Some(sig)) = (fetch("Peeky-Setup.exe"), fetch("Peeky-Setup.exe.sig")) else {
+    let (Some(setup), Some(sig)) = (fetch("Wink-Setup.exe"), fetch("Wink-Setup.exe.sig")) else {
         return "failed: download did not finish".into();
     };
     if !signed(&setup, &sig) {
@@ -69,13 +69,16 @@ pub fn check() -> String {
     format!("ready {version}")
 }
 /// Runs the downloaded installer quietly over the very same folder and starts the new copy.
-/// A tiny batch does the handover — it closes this copy, waits a moment for the file handles to
-/// release, installs silently with /S, and passes this app's own folder with /D so the installer
-/// always lands exactly where Peeky runs from (true for the Setup install and the portable zip alike).
-/// The batch is started through cmd's "start", so it is not this app's child and outlives the app it closes.
+/// A tiny batch does the handover — it closes this copy (under its present name or the one it had
+/// before the Wink rename), waits a moment for the file handles to release, installs silently with /S,
+/// and passes this app's own folder with /D so the installer always lands exactly where Wink runs from
+/// (true for the Setup install and the portable zip alike). The first Wink start after an update made
+/// through the older Peeky updater lands on the Peeky.exe alias the installer leaves behind, so that
+/// name is tried as well. The batch is started through cmd's "start", so it is not this app's child
+/// and outlives the app it closes.
 pub fn install() -> bool {
     let Some((v, setup)) = READY.lock().unwrap().clone() else { return false };
-    if !signed(&setup, &dir().join("Peeky-Setup.exe.sig")) {
+    if !signed(&setup, &dir().join("Wink-Setup.exe.sig")) {
         return false; // the file changed since it was checked
     }
     sys::log(&format!("installing update {v}"));
@@ -84,12 +87,18 @@ pub fn install() -> bool {
         Some(d) => format!("\"{}\" /S /D={}", setup.display(), d.display()),
         None => format!("\"{}\" /S", setup.display()),
     };
-    let exe = here.map(|d| d.join("Peeky.exe")).unwrap_or_default();
+    let (new_exe, old_exe) = match &here {
+        Some(d) => (d.join("Wink.exe"), d.join("Peeky.exe")),
+        None => (PathBuf::from("Wink.exe"), PathBuf::from("Peeky.exe")),
+    };
     let script = format!(
-        "@echo off\r\ntaskkill /F /IM Peeky.exe >nul 2>&1\r\nping -n 3 127.0.0.1 >nul\r\n{}\r\nif exist \"{}\" start \"\" \"{}\"\r\n",
+        "@echo off\r\ntaskkill /F /IM Wink.exe >nul 2>&1\r\ntaskkill /F /IM Peeky.exe >nul 2>&1\r\nping -n 3 127.0.0.1 >nul\r\n{}\r\nif exist \"{}\" start \"\" \"{}\"\r\nif not exist \"{}\" if exist \"{}\" start \"\" \"{}\"\r\n",
         install_line,
-        exe.display(),
-        exe.display(),
+        new_exe.display(),
+        new_exe.display(),
+        new_exe.display(),
+        old_exe.display(),
+        old_exe.display(),
     );
     let bat = dir().join("install.bat");
     let _ = std::fs::write(&bat, script);
@@ -174,7 +183,7 @@ mod tests {
             return;
         }
         assert!(signed(&setup, &sig));
-        let bad = std::env::temp_dir().join("peeky-tampered.exe");
+        let bad = std::env::temp_dir().join("wink-tampered.exe");
         let mut data = std::fs::read(&setup).unwrap();
         data[1000] ^= 1;
         std::fs::write(&bad, data).unwrap();

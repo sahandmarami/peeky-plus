@@ -157,6 +157,7 @@ pub fn ensure_autostart() {
     if packaged() {
         unsafe {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(sys::OLD_NAME));
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(sys::OLDEST_NAME));
         }
     }
     if packaged() && get("autoStart") != Value::Bool(false) && !autostart_on() {
