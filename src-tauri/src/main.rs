@@ -331,32 +331,19 @@ fn debug_out(text: String) {
 
 // ---------------------------------------------------------------- tray
 fn tray_rgba() -> Vec<u8> {
-    // a black pill with one open eye and one winking shut
-    const S: i32 = 32;
-    let mut buf = vec![0u8; (S * S * 4) as usize];
-    for y in 0..S {
-        for x in 0..S {
-            let i = ((y * S + x) * 4) as usize;
-            let cx = x.clamp(9, 23);
-            if (x - cx).pow(2) + (y - 16).pow(2) <= 64 {
-                buf[i..i + 4].copy_from_slice(&[12, 12, 14, 255]);
-            }
-            if ((x as f32 - 11.5) / 2.6).powi(2) + ((y as f32 - 16.0) / 3.4).powi(2) <= 1.0 {
-                buf[i..i + 4].copy_from_slice(&[255, 255, 255, 255]); // the open eye
-            }
-            if ((x as f32 - 20.5) / 3.4).powi(2) + ((y as f32 - 16.5) / 1.1).powi(2) <= 1.0 {
-                buf[i..i + 4].copy_from_slice(&[255, 255, 255, 255]); // the wink: a thin line
-            }
-        }
-    }
-    buf
+    // the squircle logo itself, baked into the binary from icons/tray.png (64×64 RGBA) — the hand-drawn
+    // pill with two dots for eyes never looked like the brand, and now it doesn't have to
+    image::load_from_memory(include_bytes!("../icons/tray.png"))
+        .expect("tray.png is baked in")
+        .to_rgba8()
+        .into_raw()
 }
 fn create_tray(app: &tauri::App) -> tauri::Result<()> {
     let title = MenuItemBuilder::with_id("title", format!("{} {}", sys::APP_NAME, env!("CARGO_PKG_VERSION"))).enabled(false).build(app)?;
     let auto = CheckMenuItemBuilder::with_id("autostart", "Start with Windows").checked(settings::autostart_on()).build(app)?;
     let menu = MenuBuilder::new(app).item(&title).separator().text("settings", "Settings…").item(&auto).text("restart", "Restart").separator().text("quit", "Quit").build()?;
     TrayIconBuilder::with_id("main")
-        .icon(tauri::image::Image::new_owned(tray_rgba(), 32, 32))
+        .icon(tauri::image::Image::new_owned(tray_rgba(), 64, 64))
         .tooltip(sys::APP_NAME)
         .menu(&menu)
         .show_menu_on_left_click(true)
