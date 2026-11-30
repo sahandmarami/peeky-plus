@@ -1,67 +1,21 @@
 // Slow facts about the machine that the pill mentions when they change: is the internet reachable, is a VPN
 // or a system proxy on, and is some program using the microphone or the camera right now.
+//
+// This file is deliberately FFI-free: 2.5.0-2.5.2 died seconds after every start, and island.log put each
+// death right after "net: adapter walk start" — the hand-projected GetAdaptersAddresses call. Nothing in
+// the projection survived review, so the walk is gone for good; VPN detection now rides only on the WinRT
+// profile API that has run on every machine since 2.4. A connected tunnel registers its own connection
+// profile, and its profile name is what the user (or the VPN tool) named it.
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
 use serde_json::json;
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
-use windows::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
-use windows::Win32::NetworkManagement::IpHelper::{GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST};
+use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::*;
 
 use crate::{settings, sys};
-
-// The adapter walk needs IP_ADAPTER_ADDRESSES_LH, which sits behind the Ndis feature of the windows
-// crate — a whole driver framework's worth of types for one struct. That feature alone blew the build
-// box's memory, so this mirrors the struct straight from the SDK header instead. Only the fields up to
-// FriendlyName (plus IfType/OperStatus) are ever read; the rest is here to keep the offsets right.
-#[repr(C)]
-struct IpAdapterAddressesLh {
-    length: u32,
-    if_index: u32,
-    next: *mut IpAdapterAddressesLh,
-    adapter_name: *mut u8,
-    first_unicast: *mut c_void,
-    first_anycast: *mut c_void,
-    first_multicast: *mut c_void,
-    first_dns_server: *mut c_void,
-    dns_suffix: *mut u16,
-    description: *mut u16,
-    friendly_name: *mut u16,
-    physical_address: [u8; 8],
-    physical_address_length: u32,
-    flags: u32,
-    mtu: u32,
-    if_type: u32,
-    oper_status: i32,
-    ipv6_if_index: u32,
-    zone_indices: [u32; 16],
-    first_prefix: *mut c_void,
-    transmit_link_speed: u64,
-    receive_link_speed: u64,
-    first_wins_server: *mut c_void,
-    first_gateway: *mut c_void,
-    ipv4_metric: u32,
-    ipv6_metric: u32,
-    luid: u64,
-    dhcpv4_server: SocketAddress,
-    compartment_id: u32,
-    network_guid: [u8; 16],
-    connection_type: i32,
-    tunnel_type: i32,
-    dhcpv6_server: SocketAddress,
-    dhcpv6_client_duid: [u8; 130],
-    dhcpv6_client_duid_length: u32,
-    dhcpv6_iaid: u32,
-    first_dns_suffix: *mut c_void,
-}
-#[repr(C)]
-struct SocketAddress {
-    lp: *mut c_void,
-    len: i32,
-}
-windows::core::link!("iphlpapi.dll" "system" fn GetAdaptersAddresses(family: u32, flags: u32, reserved: Option<*mut c_void>, adapteraddresses: Option<*mut IpAdapterAddressesLh>, sizepointer: *mut u32) -> u32);
 
 // ---------------------------------------------------------------- internet / VPN / proxy
 const VPN_WORDS: [&str; 26] = [
@@ -72,54 +26,37 @@ const VPN_WORDS: [&str; 26] = [
 fn online() -> bool {
     NetworkInformation::GetInternetConnectionProfile().and_then(|p| p.GetNetworkConnectivityLevel()).map(|l| l == NetworkConnectivityLevel::InternetAccess).unwrap_or(false)
 }
-/// The name of a network adapter that is up and looks like a VPN tunnel ("" when there is none).
+/// The name of the active VPN tunnel ("" when there is none), via the WinRT profile API only.
 unsafe fn vpn() -> String {
-    // the first walk says so, start and finish: if the machine dies mid-walk the log shows it
-    static WALK: OnceLock<()> = OnceLock::new();
-    let first = WALK.set(()).is_ok();
+    // the first scan says so, start and finish: if the machine dies mid-scan the log shows it
+    static SCAN: OnceLock<()> = OnceLock::new();
+    let first = SCAN.set(()).is_ok();
     if first {
-        sys::log("net: adapter walk start");
+        sys::log("net: vpn scan start");
     }
-    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
-    let mut size = 32 * 1024u32;
-    let mut buf: Vec<u64> = Vec::new();
-    for _ in 0..3 {
-        buf = vec![0u64; size as usize / 8 + 1];
-        let r = GetAdaptersAddresses(0, flags.0, None, Some(buf.as_mut_ptr() as *mut IpAdapterAddressesLh), &mut size);
-        if r == ERROR_SUCCESS.0 {
-            break;
-        }
-        if r != ERROR_BUFFER_OVERFLOW.0 {
-            if first {
-                sys::log(&format!("net: GetAdaptersAddresses failed ({r})"));
+    let mut hit = String::new();
+    if let Ok(profiles) = NetworkInformation::GetConnectionProfiles() {
+        for p in profiles {
+            let name = p.ProfileName().map(|n| n.to_string()).unwrap_or_default();
+            let lower = name.to_lowercase();
+            if lower.is_empty() || lower.contains("bluetooth") {
+                continue;
             }
-            return String::new();
+            // a leftover profile from a tunnel that is down reports no connectivity
+            let level = p.GetNetworkConnectivityLevel().unwrap_or(NetworkConnectivityLevel::None);
+            if level == NetworkConnectivityLevel::None {
+                continue;
+            }
+            if VPN_WORDS.iter().any(|w| lower.contains(w)) {
+                hit = name;
+                break;
+            }
         }
     }
     if first {
-        sys::log("net: adapter walk listed");
+        sys::log("net: vpn scan done");
     }
-    let text = |p: PWSTR| if p.is_null() { String::new() } else { p.to_string().unwrap_or_default() };
-    let mut a = buf.as_ptr() as *const IpAdapterAddressesLh;
-    while !a.is_null() {
-        let ad = &*a;
-        a = ad.next;
-        if ad.oper_status != 1 || ad.if_type == 24 {
-            continue; // down, or loopback
-        }
-        let (name, desc) = (text(PWSTR(ad.friendly_name)), text(PWSTR(ad.description)));
-        let both = format!("{name} {desc}").to_lowercase();
-        if both.contains("teredo") || both.contains("isatap") || both.contains("6to4") || both.contains("vethernet") || both.contains("hyper-v") || both.contains("bluetooth") {
-            continue;
-        }
-        if ad.if_type == 23 || VPN_WORDS.iter().any(|w| both.contains(w)) {
-            return if name.is_empty() { desc } else { name };
-        }
-    }
-    if first {
-        sys::log("net: adapter walk done");
-    }
-    String::new()
+    hit
 }
 unsafe fn proxy() -> bool {
     let mut v = 0u32;

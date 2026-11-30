@@ -17,7 +17,10 @@ use crate::{settings, sys};
 
 const BASE: &str = "https://github.com/sahandmarami/wink/releases/latest/download";
 /// The public half of the release-signing key (Ed25519). The private half lives only in the repository's secrets.
-const KEY: [u8; 32] = [28, 94, 9, 153, 18, 54, 97, 160, 102, 133, 130, 183, 129, 4, 236, 177, 215, 115, 199, 91, 123, 6, 11, 58, 126, 3, 122, 165, 33, 146, 137, 225];
+// the update signer's public key. The 2.5.3 key is a fresh pair: the previous private key lived outside the
+// repo and was lost with a build-box reset, and an Ed25519 public key admits no derivation — so the chain
+// restarts at 2.5.3 (installed manually once) and every release after verifies against this one.
+const KEY: [u8; 32] = [151, 203, 101, 229, 155, 181, 119, 170, 149, 39, 10, 177, 218, 41, 242, 45, 24, 199, 241, 119, 236, 177, 238, 104, 201, 222, 15, 15, 96, 65, 41, 134];
 
 static READY: Mutex<Option<(String, PathBuf)>> = Mutex::new(None);
 
