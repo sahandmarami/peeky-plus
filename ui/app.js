@@ -734,7 +734,7 @@ function onMedia(m) {
     $('#m-title').textContent = m.title || tr('Unknown title');
     if (!st.scrubbing) $('#m-artist').textContent = m.artist || '';
     if (musicOn()) {
-      if (m.key !== was.key && m.playing && !st.menuMode) { st.revealUntil = Date.now() + 3000; if (was.key) bump(); }   // announce the new track
+      if (m.key !== was.key && m.playing && !st.menuMode) { st.revealUntil = Date.now() + 3000; if (was.key) bump(); react('happy', 1400); }   // announce the new track
     }
     if (!m.playing && was.playing) st.pausedAt = Date.now();
   }
@@ -808,13 +808,13 @@ window.qazi.onHelper((m) => {
   else if (m.t === 'net') {
     const was = st.net; st.net = { online: !!m.online, vpn: m.vpn || '', proxy: !!m.proxy }; paintStatus();
     if (m.first) return;
-    if (was.online !== st.net.online) showHud(st.net.online ? 'wifi' : 'wifioff', tr('Internet'), st.net.online ? tr('Back online') : tr('No connection'), 2800, st.net.online ? 'green pop' : 'red pop');
+    if (was.online !== st.net.online) { showHud(st.net.online ? 'wifi' : 'wifioff', tr('Internet'), st.net.online ? tr('Back online') : tr('No connection'), 2800, st.net.online ? 'green pop' : 'red pop'); react(st.net.online ? 'happy' : 'sad', 2400); }
     else if (was.vpn !== st.net.vpn) showHud('shield', tr('VPN'), st.net.vpn ? tr('On · {name}', { name: st.net.vpn }) : tr('Off'), 2600, st.net.vpn ? 'green pop' : 'faded');
     else if (was.proxy !== st.net.proxy) showHud('shield', tr('Proxy'), st.net.proxy ? tr('On') : tr('Off'), 2200, st.net.proxy ? 'green pop' : 'faded');
   }
   else if (m.t === 'sensors') {
     const was = st.sensors; st.sensors = { mic: m.mic || [], cam: m.cam || [] }; paintStatus();
-    if (st.sensors.cam.length && !was.cam.length) showHud('cam', tr('Camera'), tr('in use') + ' · ' + st.sensors.cam[0], 2600, 'green pop');
+    if (st.sensors.cam.length && !was.cam.length) { showHud('cam', tr('Camera'), tr('in use') + ' · ' + st.sensors.cam[0], 2600, 'green pop'); react('wow', 900); }
     else if (st.sensors.mic.length && !was.mic.length) showHud('mic', tr('Microphone'), tr('in use') + ' · ' + st.sensors.mic[0], 2600, 'amber pop');
   }
   else if (m.t === 'wupdate') {
@@ -824,7 +824,7 @@ window.qazi.onHelper((m) => {
     } else {
       st.wupdate.blocked = !!m.blocked;
       showHud('shield', tr('Windows updates'), m.blocked ? tr('Blocked — nothing downloads or installs any more') : tr('Back to normal, updates run again'), 3600, m.blocked ? 'green pop' : 'faded');
-      emote(m.blocked ? 'happy' : 'blink', 1200);
+      emote(m.blocked ? 'firm' : 'blink', 1300);
     }
     if (st.stackOpen && st.stackKind === 'settings') renderStack();
   }
@@ -1382,7 +1382,7 @@ function tick() {
   const left = timer.running ? Math.max(0, timer.endAt - Date.now()) : timer.left;
   if (timer.running && left <= 0) {
     timer.running = false; timer.left = 0; timer.done = true;
-    beep(); showNotif({ app: 'Timer', title: tr('Time is up'), body: '' });
+    beep(); emote('wow', 1600); showNotif({ app: 'Timer', title: tr('Time is up'), body: '' });
   }
   const it = $('#i-time');
   it.textContent = timer.running ? mmss(left) : hm;
@@ -1434,18 +1434,27 @@ $$('[data-act]').forEach((b) => b.addEventListener('click', async () => {
 }));
 
 // ------------------------------------------------------------ timer
+// The alarm is meant to be heard from another room: three rounds of sharp triple beeps, an octave of
+// harmonics on top so it cuts through music and walls alike. (It plays over whatever volume Windows is at.)
 function beep() {
   try {
-    const ctx = new AudioContext();
-    [0, 0.22, 0.44, 0.9, 1.12, 1.34].forEach((t, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = i % 3 === 2 ? 1175 : 880;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.18);
-      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
-    });
-    setTimeout(() => ctx.close(), 2500);
+    const ctx = new AudioContext(), t0 = ctx.currentTime + 0.05;
+    for (let round = 0; round < 3; round++) {
+      [0, 0.24, 0.48].forEach((dt) => {
+        const t = t0 + round * 1.6 + dt;
+        // base tone, its octave (the piercing part) and a soft low body so it also carries on small speakers
+        [[988, 'square', 0.38], [1976, 'square', 0.1], [494, 'sine', 0.2]].forEach(([hz, type, vol]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = type; o.frequency.value = hz;
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+          g.gain.setValueAtTime(vol, t + 0.16);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+          o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.22);
+        });
+      });
+    }
+    setTimeout(() => ctx.close(), 6000);
   } catch { /* no audio device */ }
 }
 function nudge(dir) {
@@ -1481,6 +1490,7 @@ function closeTyping(restore) {
   if (st.parked) setParked(false);
   window.qazi.setTyping(false, restore);
   st.leftAt = Date.now(); syncMouse(); render();
+  blink();
 }
 function ask(o) {
   return new Promise((resolve) => {
@@ -1494,6 +1504,7 @@ function ask(o) {
     const first = !st.typing;
     st.keys = false;                       // the field takes over the keyboard that a search box may have held
     st.typing = true; if (st.parked) setParked(false); syncMouse(); render();
+    emote('think', 4500);                  // it watches you type, wondering what this one will be
     window.qazi.setTyping(true).then((ctx) => {
       if (first && ctx && ctx.title !== undefined) st.ctx = ctx;        // what the user was looking at before
       if (o.fill && !inText.value) inText.value = o.fill() || '';
@@ -1644,7 +1655,7 @@ setInterval(() => {
     if (!n.remind || n.fired || n.remind > now) continue;
     n.fired = true;
     window.qazi.noteFired(n.id).then(setNotes);
-    beep(); showNotif({ app: tr('Reminder'), title: n.text.replace(/\s+/g, ' '), body: '', long: true, action: 'note' });
+    beep(); emote('wow', 1600); showNotif({ app: tr('Reminder'), title: n.text.replace(/\s+/g, ' '), body: '', long: true, action: 'note' });
   }
 }, 3000);
 
@@ -2112,25 +2123,41 @@ function emote(name, ms) {
   emoteT = setTimeout(() => { face.className = ''; }, ms);
 }
 const blink = () => emote('blink', 130);
+// reactions to what goes on around it share one budget: a burst of copies or alerts never makes it spaz
+let lastReact = 0;
+function react(name, ms) {
+  if (Date.now() - lastReact < 2600 || face.className || st.typing) return;
+  lastReact = Date.now(); emote(name, ms);
+}
 (function faceLoop() {
   if (cur === 'idle' && !st.tucked && st.face === 'eyes' && !face.className) {
     const r = Math.random(), night = new Date().getHours() < 6;
     if (night && r < 0.45) emote('sleepy', 2800);
-    else if (r < 0.6) blink();
-    else if (r < 0.72) { blink(); setTimeout(blink, 250); }
-    else if (r < 0.84) { emote('look-l', 650); setTimeout(() => emote('look-r', 650), 700); }
-    else if (r < 0.91) emote('happy', 1300);
-    else if (r < 0.96) emote('wink', 380);
+    else if (r < 0.52) blink();
+    else if (r < 0.62) { blink(); setTimeout(blink, 250); }
+    else if (r < 0.72) { emote('look-l', 650); setTimeout(() => emote('look-r', 650), 700); }
+    else if (r < 0.78) { emote('look-d', 900); setTimeout(blink, 950); }
+    else if (r < 0.85) { emote('think', 1500); setTimeout(blink, 1600); }
+    else if (r < 0.9) emote('wow', 650);
+    else if (r < 0.94) emote('happy', 1300);
+    else if (r < 0.97) emote(Math.random() < 0.5 ? 'wink' : 'wink-l', 380);       // both eyes get a turn
+    else if (r < 0.985) emote('firm', 1400);
     else emote('squint', 900);
   }
-  setTimeout(faceLoop, 1700 + Math.random() * 3600);
+  setTimeout(faceLoop, 1400 + Math.random() * 3200);
 })();
-// the eyes follow the cursor a little when it comes near
+// the eyes follow the cursor wherever it goes: close up they lock on, far away they just aim its way,
+// they widen a little when you come near, and a sudden dash right next to them makes it jump
+let curAt = { x: 0, y: 0, t: 0 };
 window.qazi.onCursor(({ x, y }) => {
-  const dx = x - window.innerWidth / 2, dy = y - 26, d = Math.hypot(dx, dy);
-  const k = d < 420 && d > 1 ? Math.min(1, d / 120) : 0;
-  face.style.setProperty('--lx', (k ? dx / d * 2.4 * k : 0).toFixed(2) + 'px');
-  face.style.setProperty('--ly', (k ? dy / d * 1.6 * k : 0).toFixed(2) + 'px');
+  const dx = x - window.innerWidth / 2, dy = y - 26, d = Math.hypot(dx, dy) || 1;
+  const k = Math.max(0, 1 - d / 1700);                 // 1 up close, easing to 0 a screen and a half away
+  face.style.setProperty('--lx', (dx / d * 3.4 * k).toFixed(2) + 'px');
+  face.style.setProperty('--ly', (dy / d * 2.4 * k).toFixed(2) + 'px');
+  face.style.setProperty('--ls', (1 + 0.12 * k).toFixed(3));
+  const now = performance.now(), dt = now - curAt.t;
+  if (dt > 60 && dt < 600 && d < 170 && Math.hypot(x - curAt.x, y - curAt.y) / dt > 2.2) react('wow', 480);
+  curAt = { x, y, t: now };
 });
 
 // ------------------------------------------------------------ boot
@@ -2258,7 +2285,7 @@ window.qazi.onOcrRead(async (m) => {
 });
 window.qazi.onOcr((r) => {
   st.muteClipUntil = Date.now() + 1500;
-  if (r.ok) showHud('scan', tr('Text copied'), String(r.text).replace(/\s+/g, ' '), 2800, 'green pop');
+  if (r.ok) { showHud('scan', tr('Text copied'), String(r.text).replace(/\s+/g, ' '), 2800, 'green pop'); react('happy', 1200); }
   else showHud('scan', tr('Text grab'), r.why || tr('Nothing found'), 2400, 'faded');
 });
 window.qazi.onClip((c) => {
@@ -2268,6 +2295,7 @@ window.qazi.onClip((c) => {
     showHud(s.icon, s.title, s.text, 4200, s.tone);
     if (s.color) $('#h-icon').style.color = s.color;
     st.hudAct = s.act; views.hud.classList.add('act');
+    react('happy', 1100);                                // it spotted something clever in what you copied
     return;
   }
   if (c.kind === 'text') showHud('copy', tr('Copied'), c.preview, 1500);
@@ -2278,6 +2306,7 @@ window.qazi.onClip((c) => {
 // a browser download finished: one line, click to open it
 window.qazi.onDownload((d) => {
   showNotif({ app: tr('Download finished'), title: d.name, body: tr(d.risky ? '{size} · click to show in folder' : '{size} · click to open', { size: d.size }), icon: d.icon, action: 'download', path: d.path });
+  react('happy', 1300);
 });
 window.qazi.onSettings(applySettings);
 window.qazi.getSettings().then(applySettings);

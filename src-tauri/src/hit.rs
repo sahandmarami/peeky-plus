@@ -143,11 +143,18 @@ pub fn start() {
             let scale = GetDpiForWindow(h).max(96) as f64 / 96.0;
             let (x, y) = ((pt.x - r.left) as f64 / scale, (pt.y - r.top) as f64 / scale);
             let near = x > -80.0 && x < WIN_W + 80.0 && y > -80.0 && y < WIN_H + 80.0;
-            if (near || was_near) && (pt.x, pt.y) != last && last_emit.elapsed() >= Duration::from_millis(30) {
+            let moved = (pt.x, pt.y) != last;
+            if moved && (near || was_near) && last_emit.elapsed() >= Duration::from_millis(30) {
                 last = (pt.x, pt.y);
                 last_emit = Instant::now();
                 sys::emit("cursor", json!({ "x": (x * 10.0).round() / 10.0, "y": (y * 10.0).round() / 10.0 }));
                 was_near = near;
+            } else if moved && !near && last_emit.elapsed() >= Duration::from_millis(140) {
+                // far from the island the cursor is still reported, slowly: the eyes keep aiming at it
+                // wherever it goes on the screen (7 times a second at most, nothing for the page to do)
+                last = (pt.x, pt.y);
+                last_emit = Instant::now();
+                sys::emit("cursor", json!({ "x": (x * 10.0).round() / 10.0, "y": (y * 10.0).round() / 10.0 }));
             }
 
             // The page is told about every press that lands on the island. If its own click event never shows up,

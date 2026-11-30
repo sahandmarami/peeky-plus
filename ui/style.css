@@ -201,17 +201,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #stack-clear.hidden { display: none; }
 
 /* ------------------------------------------------ the face: two eyes that blink (instead of the clock) */
-#i-face { display: none; gap: 9px; align-items: center; height: 14px; --lx: 0px; --ly: 0px; }
+#i-face { display: none; gap: 9px; align-items: center; height: 14px; --lx: 0px; --ly: 0px; --ls: 1; transform: scale(var(--ls)); }
 .faceon #i-face { display: inline-flex; }
 .faceon #i-time { display: none; }
 #i-face i { width: 7px; height: 11px; border-radius: 50%; background: #fff; transform: translate(var(--lx), var(--ly)); transition: transform .14s ease-out, height .14s, width .14s, border-radius .14s; }
-#i-face.blink i, #i-face.wink i:last-child { transform: translate(var(--lx), var(--ly)) scaleY(.1); transition-duration: .06s; }
+#i-face.blink i, #i-face.wink i:last-child, #i-face.wink-l i:first-child { transform: translate(var(--lx), var(--ly)) scaleY(.1); transition-duration: .06s; }
 #i-face.squint i { transform: translate(var(--lx), var(--ly)) scaleY(.45); }
 #i-face.wide i { transform: translate(var(--lx), var(--ly)) scale(1.22); }
 #i-face.look-l i { transform: translate(-3px, 0); }
 #i-face.look-r i { transform: translate(3px, 0); }
+#i-face.look-d i { transform: translate(var(--lx), calc(var(--ly) + 2.4px)); }
 #i-face.sleepy i { height: 3px; width: 9px; border-radius: 2px; }
 #i-face.happy i { height: 6px; width: 10px; background: transparent; border: 2.4px solid #fff; border-bottom: 0; border-radius: 10px 10px 0 0; }
+#i-face.wow i { transform: translate(var(--lx), var(--ly)) scale(1.3, 1.42); }
+#i-face.think i { transform: translate(calc(var(--lx) - 1px), calc(var(--ly) - 2.2px)) scaleY(.78); }
+#i-face.firm i { transform: translate(var(--lx), var(--ly)) scaleY(.5); width: 9px; }
+#i-face.sad i:first-child { transform: translate(var(--lx), calc(var(--ly) + 1.6px)) rotate(-9deg) scaleY(.72); }
+#i-face.sad i:last-child { transform: translate(var(--lx), calc(var(--ly) + 1.6px)) rotate(9deg) scaleY(.72); }
 
 /* ------------------------------------------------ typing on the pill */
 [data-view="input"] { padding: 0 6px 0 11px; gap: 6px; }
@@ -283,6 +289,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sw-crystal { background: linear-gradient(120deg, #1b3fd0, #4a35e0 55%, #8a3fe0); }
 .sw-ember { background: linear-gradient(115deg, #0b0203 0 30%, #ff2d1a 30% 38%, #0b0203 38% 62%, #ff5a3a 62% 68%, #0b0203 68%); }
 .sw-reactor { background: linear-gradient(115deg, #030504 0 30%, #5bea1e 30% 38%, #030504 38% 62%, #8cff3a 62% 68%, #030504 68%); }
+.sw-aurora { background: linear-gradient(115deg, #02060a 0 30%, #2bbd96 30% 38%, #02060a 38% 62%, #7cf2cf 62% 68%, #02060a 68%); }
+.sw-sakura { background: linear-gradient(115deg, #0b0308 0 30%, #d14a8a 30% 38%, #0b0308 38% 62%, #ff9dc2 62% 68%, #0b0308 68%); }
 
 /* ------------------------------------------------ held files, side by side on the pill */
 [data-view="held"] { padding: 0 5px 0 8px; gap: 5px; }

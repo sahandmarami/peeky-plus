@@ -284,6 +284,8 @@ window.I18N = {
     'Ember': 'اخگر',
     'Reactor': 'راکتور',
     'Venom': 'ونوم',
+    'Aurora': 'شفق قطبی',
+    'Sakura': 'شکوفهٔ گیلاس',
     'Storm cloud': 'ابر طوفانی',
     'Water': 'آب',
     'Lava': 'گدازه',
