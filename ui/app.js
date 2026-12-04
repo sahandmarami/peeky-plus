@@ -78,6 +78,7 @@ const st = {
   history: [], unseen: 0, stackOpen: false,       // mirrors the Windows notification center
   stackKind: 'notifs',                             // what the stack under the pill lists: 'notifs' | 'files' | 'clips'
   stackTab: 'notes',                               // inside the notes panel: 'notes' | 'tasks' | 'ask'
+  workQ: {},                                       // what is half-typed in the work panel's input, per tab
   tasks: [],                                       // the to-do list, persisted as the settings key "tasks"
   askLog: [],                                      // the assistant's recent conversation (this session only)
   batPct: null, batCharging: false,
@@ -486,7 +487,7 @@ window.qazi.clipsGet().then(setClips);
 
 function renderStack() {
   stackList.textContent = '';
-  if (st.stackKind !== 'vault' && stackHead.dataset.kind) { stackHead.textContent = ''; stackHead.dataset.kind = ''; stackHead.classList.remove('on'); }
+  if (st.stackKind !== 'vault' && st.stackKind !== 'notes' && stackHead.dataset.kind) { stackHead.textContent = ''; stackHead.dataset.kind = ''; stackHead.classList.remove('on'); }
   if (st.stackKind === 'files') { renderFiles(); return; }
   if (st.stackKind === 'clips') { renderClips(); return; }
   if (st.stackKind === 'notes') { renderWork(); return; }
@@ -526,6 +527,7 @@ function setStack(open, kind) {
   if (st.stackOpen === open && (!open || kind === st.stackKind)) return;
   if (st.stackOpen && st.stackKind === 'vault') releaseKeys(true);      // leaving the passwords: the keyboard goes back
   if (open && kind === 'vault') { st.vaultQ = ''; st.vaultSel = 0; stackHead.dataset.kind = ''; }
+  if (open && kind === 'notes') stackHead.dataset.kind = '';            // a fresh work panel each time it is opened
   st.stackOpen = open;
   if (open) st.stackKind = kind;
   stackEl.classList.toggle('open', open);
@@ -1565,6 +1567,8 @@ function holdKeys(then) {
 window.addEventListener('focus', () => {
   const q = $('#v-search');
   if (st.keys && q && st.stackOpen && st.stackKind === 'vault' && document.activeElement !== q) q.focus();
+  const w = $('#work-input');
+  if (st.keys && w && st.stackOpen && st.stackKind === 'notes' && document.activeElement !== w) w.focus();
 });
 // buttons under the pill never take the focus away from a search box
 stackEl.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
@@ -1669,37 +1673,62 @@ const jsNewer = (a, b) => {
   return false;
 };
 const WORK_TABS = [['notes', 'Notes'], ['tasks', 'To-do list'], ['ask', 'Assistant']];
-const newInputRow = (placeholder, onEnter) => {
-  const head = document.createElement('div'); head.className = 'row set newrow';
-  const inp = document.createElement('input'); inp.className = 'new-input'; inp.dir = 'auto';
-  inp.placeholder = placeholder; inp.maxLength = 300;
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = inp.value.trim(); if (v) onEnter(v); } });
-  head.appendChild(inp); stackList.appendChild(head);
-  return inp;
+const WORK_TAB_ICON = { notes: 'note', tasks: 'check', ask: 'bolt' };
+const WORK_TAB_PLACE = {
+  notes: 'Jot a line — a time in it becomes a reminder',
+  tasks: 'New task — Enter adds it',
+  ask: 'Ask or command — write "help" for everything',
 };
-function renderWork() {
-  $('#stack-clear').classList.add('hidden');
-  const bar = document.createElement('div'); bar.className = 'row set tabs';
-  const seg = document.createElement('div'); seg.className = 'seg grow';
+// The work panel's header (tabs + one input) lives in stackHead, the same way the vault's search box
+// does: it survives every re-render of the list, and it borrows the keyboard with holdKeys — under the
+// pill the page gets keys only after Windows has brought the window forward, so a plain input would
+// sit there mute. Half-typed text is kept per tab.
+function workHead() {
+  if (stackHead.dataset.kind === 'work' && stackHead.dataset.tab === st.stackTab) return;
+  stackHead.dataset.kind = 'work'; stackHead.dataset.tab = st.stackTab;
+  stackHead.textContent = ''; stackHead.classList.add('on');
+  const seg = document.createElement('div'); seg.className = 'seg work';
   for (const [k, label] of WORK_TABS) {
     const b = document.createElement('button'); b.textContent = tr(label);
     if (st.stackTab === k) b.classList.add('on');
-    b.addEventListener('click', () => { st.stackTab = k; renderStack(); });
+    b.addEventListener('click', () => { if (st.stackTab !== k) { st.stackTab = k; renderStack(); } });
     seg.appendChild(b);
   }
-  bar.appendChild(seg); stackList.appendChild(bar);
+  const box = document.createElement('label'); box.className = 'search';
+  const ic = document.createElement('span'); ic.className = 'wic'; ic.innerHTML = svg(WORK_TAB_ICON[st.stackTab]);
+  const q = document.createElement('input'); q.id = 'work-input'; q.type = 'text'; q.spellcheck = false; q.autocomplete = 'off'; q.dir = 'auto'; q.maxLength = 300;
+  q.placeholder = tr(WORK_TAB_PLACE[st.stackTab]); q.value = st.workQ[st.stackTab] || '';
+  box.title = tr('Enter adds it · Esc clears');
+  box.append(ic, q);
+  stackHead.append(seg, box);
+  box.addEventListener('pointerdown', () => holdKeys(() => q.focus()));
+  q.addEventListener('focus', () => holdKeys());
+  q.addEventListener('input', () => { st.workQ[st.stackTab] = q.value; });
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); if (q.value) { q.value = ''; st.workQ[st.stackTab] = ''; } else setStack(false); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const v = q.value.trim(); if (!v) return;
+    q.value = ''; st.workQ[st.stackTab] = '';
+    if (st.stackTab === 'notes') {
+      const r = parseReminder(v);
+      window.qazi.noteSave(null, (r.text || v).slice(0, 5000), r.at).then(setNotes);
+      flash(r.at ? tr('Will remind you at {when}', { when: new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : tr('Noted'));
+    } else if (st.stackTab === 'tasks') {
+      addTask(v); flash(tr('Added to your list'));
+    } else runAssistant(v);
+    renderStack();                     // the head survives this, so the field keeps its focus for the next line
+    setTimeout(() => { if (st.stackOpen && st.stackKind === 'notes' && document.activeElement !== $('#work-input')) $('#work-input').focus(); }, 30);
+  });
+}
+function renderWork() {
+  workHead();
+  $('#stack-clear').classList.add('hidden');
   if (st.stackTab === 'tasks') return renderTasks();
   if (st.stackTab === 'ask') return renderAsk();
-  // the notes tab keeps its own quick line, so jotting is one Enter away
-  newInputRow(tr('Jot a line — a time in it becomes a reminder'), (v) => {
-    const r = parseReminder(v);
-    window.qazi.noteSave(null, (r.text || v).slice(0, 5000), r.at).then(setNotes);
-    renderStack();
-  });
   renderNotes();
 }
 function renderTasks() {
-  newInputRow(tr('New task — Enter adds it'), (v) => { addTask(v); flash(tr('Added to your list')); renderStack(); });
   if (!st.tasks.length) {
     const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Nothing to do yet — add your first task');
     stackList.appendChild(e); return;
@@ -1728,7 +1757,6 @@ function renderTasks() {
   }
 }
 function renderAsk() {
-  newInputRow(tr('Ask or command — write "help" for everything'), (v) => runAssistant(v));
   if (!st.askLog.length) {
     const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Try: "remind me in 20 minutes to stretch"');
     stackList.appendChild(e); return;

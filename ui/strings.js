@@ -172,6 +172,7 @@ window.I18N = {
     'Mark as done': 'انجام شد',
     'Done · {n}': 'انجام‌شده · {n}',
     'Ask or command — write "help" for everything': 'بپرس یا دستور بده — برای همه‌چیز بنویس «کمک»',
+    'Enter adds it · Esc clears': 'اینتر اضافه می‌کند · اسکیل پاک می‌کند',
     'Try: "remind me in 20 minutes to stretch"': 'امتحان کن: «۲۰ دقیقهٔ دیگر حرکت کششی یادم بنداز»',
     'Will remind you at {when}': 'ساعت {when} یادت می‌اندازم',
     'I could not find a time — say "in 20 minutes" or "at 18:30"': 'سعتی پیدا نکردم — بنویس «۱۰ دقیقهٔ دیگر» یا «ساعت ۱۸:۳۰»',
