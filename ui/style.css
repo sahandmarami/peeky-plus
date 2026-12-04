@@ -266,6 +266,29 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .row.set .num { width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
 .row.set .go { height: 22px; padding: 0 10px; border-radius: 11px; background: #fff; color: #000; font-weight: 700; font-size: 11px; }
 .row.set .go:hover { background: #fff; color: #000; transform: scale(1.07); }
+/* the work panel: notes | to-do | assistant — three tabs sharing the jot button's panel */
+.row.set.tabs { justify-content: center; background: none; box-shadow: none; height: 30px; padding: 0; }
+.row.set.tabs:hover { background: none; }
+.seg.grow { flex: 1; }
+.seg.grow button { flex: 1; padding: 0 6px; white-space: nowrap; }
+.row.set.newrow { background: none; box-shadow: none; height: 32px; padding: 0 4px; }
+.row.set.newrow:hover { background: none; }
+.new-input { flex: 1; min-width: 0; height: 26px; border: 0; border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 12.5px; padding: 0 11px; outline: none; }
+.new-input::placeholder { color: var(--dim); }
+.new-input:focus { background: rgba(255, 255, 255, .16); }
+.cb { flex: none; width: 19px; height: 19px; margin: 0 1px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .55); display: grid; place-items: center; padding: 0; transition: border-color .15s, background .15s, transform .2s var(--spring); }
+.cb:hover { border-color: #fff; transform: scale(1.1); }
+.cb svg { width: 11px; height: 11px; }
+.cb.on { background: linear-gradient(90deg, var(--c1), var(--c3)); border-color: transparent; }
+.row.task .mqbox { color: rgba(255, 255, 255, .92); }
+.row.task.finished .mqbox { color: var(--dim); text-decoration: line-through; }
+.row.ask .mqbox { color: rgba(255, 255, 255, .88); }
+.row.ask.me { justify-content: flex-end; background: linear-gradient(90deg, #2b2058, #1c1740); }
+.row.ask.me .mqbox { color: #fff; }
+.row.ask.clickable { cursor: pointer; }
+.row.ask.clickable:hover { background: #151515; }
+.go.warn { background: #ffb84d; color: #241300; }
+.go.warn:hover { background: #ffc86e; color: #241300; }
 /* ------------------------------------------------ skins, status dots, clickable status line */
 #island.sky .view { text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 .glyph.red { color: #ff5d6c; }

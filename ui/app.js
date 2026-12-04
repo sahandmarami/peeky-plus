@@ -77,6 +77,10 @@ const st = {
   notif: null, queue: [], notifEndsAt: 0,
   history: [], unseen: 0, stackOpen: false,       // mirrors the Windows notification center
   stackKind: 'notifs',                             // what the stack under the pill lists: 'notifs' | 'files' | 'clips'
+  stackTab: 'notes',                               // inside the notes panel: 'notes' | 'tasks' | 'ask'
+  tasks: [],                                       // the to-do list, persisted as the settings key "tasks"
+  askLog: [],                                      // the assistant's recent conversation (this session only)
+  batPct: null, batCharging: false,
   clips: [],                                       // clipboard history (previews; the full texts stay in the main process)
   dragOut: false,                                  // a shelf file is being dragged out right now
   hudUntil: 0,                                     // short status line (copied / charger / Bluetooth / files held)
@@ -485,7 +489,7 @@ function renderStack() {
   if (st.stackKind !== 'vault' && stackHead.dataset.kind) { stackHead.textContent = ''; stackHead.dataset.kind = ''; stackHead.classList.remove('on'); }
   if (st.stackKind === 'files') { renderFiles(); return; }
   if (st.stackKind === 'clips') { renderClips(); return; }
-  if (st.stackKind === 'notes') { renderNotes(); return; }
+  if (st.stackKind === 'notes') { renderWork(); return; }
   if (st.stackKind === 'vault') { renderVault(); return; }
   if (st.stackKind === 'settings') { renderSettings(); return; }
   if (st.stackKind === 'speedo') { renderSpeedo(); return; }
@@ -1409,6 +1413,7 @@ if (navigator.getBattery) {
     });
     const paint = () => {
       const pct = Math.round(b.level * 100);
+      st.batPct = pct; st.batCharging = !!b.charging;     // the assistant answers "battery?" from here
       // desktops report a permanently full, charging battery — don't show that
       $('#t-bat').textContent = b.charging && pct === 100 ? '' : pct + '%' + (b.charging ? ' ⚡' : '');
       if (!b.charging && b.level <= 0.15 && !warned) { warned = true; showNotif({ app: tr('Battery'), title: tr('Low battery'), body: tr('{p}% left — plug in your charger', { p: pct }) }); }
@@ -1425,7 +1430,7 @@ $$('[data-act]').forEach((b) => b.addEventListener('click', async () => {
   if (a === 'shelf') { setStack(!(st.stackOpen && st.stackKind === 'files'), 'files'); return; }
   if (a === 'timer') { setStack(false); st.manual = 'timer'; render(); return; }
   if (a === 'settings') { setStack(!(st.stackOpen && st.stackKind === 'settings'), 'settings'); return; }
-  if (a === 'notes') { if (st.stackOpen && st.stackKind === 'notes') setStack(false); else quickNote(); return; }
+  if (a === 'notes') { if (st.stackOpen && st.stackKind === 'notes') setStack(false); else setStack(true, 'notes'); return; }
   if (a === 'vault') { setStack(!(st.stackOpen && st.stackKind === 'vault'), 'vault'); return; }
   if (a === 'netlock') { setStack(!(st.stackOpen && st.stackKind === 'netlock'), 'netlock'); return; }
   if (a === 'clips') { setStack(!(st.stackOpen && st.stackKind === 'clips'), 'clips'); return; }
@@ -1647,6 +1652,159 @@ function renderNotes() {
     x.addEventListener('click', (e) => { e.stopPropagation(); window.qazi.noteRemove(n.id).then(setNotes); });
     stackList.appendChild(row);
   });
+}
+// ------------------------------------------------------------ the work panel: notes | to-do | assistant
+// Three tabs share the notes button's panel, so the pill row never grows: the notes Wink already had,
+// a real to-do list (persisted as the settings key "tasks"), and a small local assistant that
+// understands plain Persian or English and drives the app's own features with them.
+const saveTasks = () => window.qazi.setSetting('tasks', st.tasks);
+const addTask = (text) => {
+  const t = { id: Date.now() + Math.floor(Math.random() * 999), text, done: false, at: Date.now() };
+  st.tasks.unshift(t); saveTasks();
+  return t;
+};
+const jsNewer = (a, b) => {
+  const n = (s) => String(s).trim().replace(/^v/, '').split('.').map((p) => parseInt(p) || 0);
+  for (let i = 0; i < 3; i++) if ((n(a)[i] || 0) !== (n(b)[i] || 0)) return (n(a)[i] || 0) > (n(b)[i] || 0);
+  return false;
+};
+const WORK_TABS = [['notes', 'Notes'], ['tasks', 'To-do list'], ['ask', 'Assistant']];
+const newInputRow = (placeholder, onEnter) => {
+  const head = document.createElement('div'); head.className = 'row set newrow';
+  const inp = document.createElement('input'); inp.className = 'new-input'; inp.dir = 'auto';
+  inp.placeholder = placeholder; inp.maxLength = 300;
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = inp.value.trim(); if (v) onEnter(v); } });
+  head.appendChild(inp); stackList.appendChild(head);
+  return inp;
+};
+function renderWork() {
+  $('#stack-clear').classList.add('hidden');
+  const bar = document.createElement('div'); bar.className = 'row set tabs';
+  const seg = document.createElement('div'); seg.className = 'seg grow';
+  for (const [k, label] of WORK_TABS) {
+    const b = document.createElement('button'); b.textContent = tr(label);
+    if (st.stackTab === k) b.classList.add('on');
+    b.addEventListener('click', () => { st.stackTab = k; renderStack(); });
+    seg.appendChild(b);
+  }
+  bar.appendChild(seg); stackList.appendChild(bar);
+  if (st.stackTab === 'tasks') return renderTasks();
+  if (st.stackTab === 'ask') return renderAsk();
+  // the notes tab keeps its own quick line, so jotting is one Enter away
+  newInputRow(tr('Jot a line — a time in it becomes a reminder'), (v) => {
+    const r = parseReminder(v);
+    window.qazi.noteSave(null, (r.text || v).slice(0, 5000), r.at).then(setNotes);
+    renderStack();
+  });
+  renderNotes();
+}
+function renderTasks() {
+  newInputRow(tr('New task — Enter adds it'), (v) => { addTask(v); flash(tr('Added to your list')); renderStack(); });
+  if (!st.tasks.length) {
+    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Nothing to do yet — add your first task');
+    stackList.appendChild(e); return;
+  }
+  const rowFor = (t, i) => {
+    const row = document.createElement('div'); row.className = 'row clip task' + (t.done ? ' finished' : ''); row.style.setProperty('--i', Math.min(i, 6));
+    const cb = document.createElement('button'); cb.className = 'cb' + (t.done ? ' on' : ''); cb.innerHTML = t.done ? svg('check') : '';
+    cb.title = t.done ? tr('Mark as not done') : tr('Mark as done');
+    const box = document.createElement('span'); box.className = 'mqbox'; box.dir = 'auto';
+    const mq = document.createElement('span'); mq.className = 'mq'; mq.textContent = t.text;
+    box.appendChild(mq);
+    const x = document.createElement('button'); x.className = 'x'; x.title = tr('Delete'); x.innerHTML = svg('close');
+    row.append(cb, box, x);
+    cb.addEventListener('click', (e2) => { e2.stopPropagation(); t.done = !t.done; saveTasks(); renderStack(); });
+    x.addEventListener('click', (e2) => { e2.stopPropagation(); st.tasks = st.tasks.filter((z) => z.id !== t.id); saveTasks(); renderStack(); });
+    row.addEventListener('mouseenter', () => startMarquee(box));
+    row.addEventListener('mouseleave', () => stopMarquee(box));
+    stackList.appendChild(row);
+  };
+  st.tasks.filter((t) => !t.done).forEach(rowFor);
+  const done = st.tasks.filter((t) => t.done);
+  if (done.length) {
+    const h = document.createElement('div'); h.className = 'row set info'; h.textContent = tr('Done · {n}', { n: done.length });
+    stackList.appendChild(h);
+    done.forEach(rowFor);
+  }
+}
+function renderAsk() {
+  newInputRow(tr('Ask or command — write "help" for everything'), (v) => runAssistant(v));
+  if (!st.askLog.length) {
+    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Try: "remind me in 20 minutes to stretch"');
+    stackList.appendChild(e); return;
+  }
+  st.askLog.slice(0, 10).forEach((m, i) => {
+    const row = document.createElement('div'); row.className = 'row ask' + (m.me ? ' me' : '') + (m.act ? ' clickable' : ''); row.style.setProperty('--i', Math.min(i, 6));
+    const box = document.createElement('span'); box.className = 'mqbox'; box.dir = 'auto';
+    const mq = document.createElement('span'); mq.className = 'mq'; mq.textContent = m.text;
+    box.appendChild(mq);
+    row.appendChild(box);
+    if (m.act) row.addEventListener('click', () => m.act());
+    row.addEventListener('mouseenter', () => startMarquee(box));
+    row.addEventListener('mouseleave', () => stopMarquee(box));
+    stackList.appendChild(row);
+  });
+}
+const say = (text, act) => {
+  st.askLog.unshift({ me: false, text, act });
+  if (st.askLog.length > 14) st.askLog.pop();
+};
+// the assistant itself: everything runs locally — the same time parser the quick note uses, the same
+// actions the pill buttons run. Nothing typed here leaves the machine.
+function runAssistant(raw) {
+  const v = (raw || '').trim(); if (!v) return;
+  st.askLog.unshift({ me: true, text: v });
+  if (st.askLog.length > 14) st.askLog.pop();
+  const t = faDigits(v).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (/^(یادم بنداز|یادت بنداز|یادآوری کن|یادآوری|remind)/.test(t) || /remind me/.test(t)) {
+    const rest = v.replace(/^(یادم بنداز|یادت بنداز|یادآوری کن|یادآوری|remind me( to| that| about)?|remind)\s*/i, '').trim();
+    // the time parser has no hamza in its patterns ("دقیقهٔ دیگر" must read like "دقیقه دیگر")
+    const r = parseReminder(rest.replace(/\u0654/g, ' '));
+    if (r.at) {
+      window.qazi.noteSave(null, (r.text || rest || v).slice(0, 5000), r.at).then(setNotes);
+      say(tr('Will remind you at {when}', { when: new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
+    } else say(tr('I could not find a time — say "in 20 minutes" or "at 18:30"'));
+  } else if (/^(کار|تسک|تودو|todo|task)\s*[:،\-]?\s*/.test(t)) {
+    const rest = v.replace(/^(کار|تسک|تودو|todo|task)\s*[:،\-]?\s*/i, '').trim();
+    if (rest) { addTask(rest); say(tr('Added to your to-do list')); }
+    else say(tr('What is the task?'));
+  } else if (/(به لیست( کار)? اضافه کن)|add (this |it )?(to )?(my )?(list|todos)/.test(t)) {
+    const rest = v.replace(/(را|رو)?\s*به لیست( کار)? اضافه کن|add (this |it )?(to )?(my )?(list|todos)/i, '').trim().replace(/\s+(را|رو)$/, '');
+    if (rest) { addTask(rest); say(tr('Added to your to-do list')); }
+    else say(tr('What is the task?'));
+  } else if (/^(یادداشت|نوت|note)\s*[:،\-]?\s*/.test(t)) {
+    const rest = v.replace(/^(یادداشت|نوت|note)\s*[:،\-]?\s*/i, '').trim();
+    if (rest) { window.qazi.noteSave(null, rest.slice(0, 5000), 0).then(setNotes); say(tr('Noted')); }
+    else say(tr('What should I note?'));
+  } else if (/(اسکرین ?شات|عکس از صفحه|screenshot)/.test(t)) {
+    window.qazi.action('screenshot');
+    say(tr('Drawing the capture box — drag it around what you want'));
+  } else if (/(اوه سی آر|او سی آر|ocr|متن (روی )?صفحه)/.test(t)) {
+    window.qazi.action('ocr');
+    say(tr('Drag a box around the text and I will read it'));
+  } else if (/(کلیپ ?بورد.*پاک|کلیپ ?بورد.*خالی|پاک.*کلیپ ?بورد)|((clear|empty|wipe).*(clipboard|clip history))/.test(t)) {
+    window.qazi.clipsClear();
+    say(tr('Clipboard history cleared'));
+  } else if (/^(تایمر|timer)/.test(t)) {
+    const m = /(\d+)\s*(دقیقه|دیقه|minute|min)/.exec(t) || /(\d+)\s*(ساعت|hour|hr)/.exec(t);
+    if (m) {
+      const mins = /^(ساعت|hour|hr)/.test(m[2]) ? Number(m[1]) * 60 : Number(m[1]);
+      const at = Date.now() + mins * 60000;
+      window.qazi.noteSave(null, tr('Timer — {n} min', { n: mins }), at).then(setNotes);
+      say(tr('Timer set: {n} minutes from now', { n: mins }));
+    } else say(tr('How long? Try "timer 10 minutes"'));
+  } else if (/(^| )کمک|چیکار میتونی|چی کار میتونی|چه کاری میتونی|\bhelp\b/.test(t)) {
+    say(tr('I can: "remind me in 20 minutes to…" · "task: buy milk" · "note: wifi 1234" · "timer 10 minutes" · screenshot · grab text (OCR) · clear clipboard · battery · the time · plus math, dates and links — just type them'));
+  } else if (/باتری|battery|شارژ/.test(t)) {
+    say(st.batPct === null ? tr('I could not read the battery here') : st.batCharging ? tr('Battery: {p}% — charging', { p: st.batPct }) : tr('Battery: {p}%', { p: st.batPct }));
+  } else if (/ساعت چنده|چه ساعتیه|what time|time is it/.test(t)) {
+    say(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  } else {
+    const s = smart(v);
+    if (s) say(s.title + (s.text ? ' — ' + s.text.replace(' · click to copy', '') : ''), s.act);
+    else say(tr('Not sure I follow — write "help" to see everything I can do'));
+  }
+  renderStack();
 }
 // reminders that are due come back as a notification (even over a fullscreen app: you asked for it)
 setInterval(() => {
@@ -2071,6 +2229,20 @@ function renderSettings() {
     else up.textContent = r === 'none' ? tr('Up to date') : tr('Could not check');
   });
   info.appendChild(up);
+  // not happy with the version you are on? one click puts the previous release back
+  if (st.prevVersion && jsNewer(s.version || '', st.prevVersion)) {
+    const back = document.createElement('button'); back.className = 'go warn';
+    back.textContent = tr('Back to {v}', { v: st.prevVersion });
+    back.addEventListener('click', async () => {
+      back.textContent = tr('Fetching…');
+      const r = await window.qazi.updateDowngrade();
+      if (r.startsWith('ok')) {
+        setStack(false);
+        showNotif({ app: tr('Update'), title: tr('Rolling back to {v}', { v: r.slice(3) }), body: tr('The app restarts into the old version'), long: true });
+      } else back.textContent = r === 'none' ? tr('No version to roll back to') : tr('Rollback failed');
+    });
+    info.appendChild(back);
+  }
   stackList.appendChild(info);
 }
 // What Wink can do: one row per feature, under the pill. A click on a row tries the thing itself.
@@ -2177,6 +2349,8 @@ const applySettings = (s) => {
   if (s.netAlerts === false) { st.net = { online: true, vpn: '', proxy: false }; paintStatus(); }
   st.calendar = CALENDARS.includes(s.calendar) ? s.calendar : 'gregorian';
   st.face = s.face === 'clock' ? 'clock' : 'eyes';
+  st.tasks = Array.isArray(s.tasks) ? s.tasks.filter((t) => t && t.text) : [];   // the to-do list rides the settings payload
+  st.prevVersion = typeof s.prevVersion === 'string' ? s.prevVersion : '';
   st.lang = s.lang === 'fa' ? 'fa' : 'en'; applyLang();
   st.settings = s; st.lastUser = s.lastUser || '';
   st.gen.len = Number(s.vaultLength) || 18; st.gen.symbols = s.vaultSymbols !== false;

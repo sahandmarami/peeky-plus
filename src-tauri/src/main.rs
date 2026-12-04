@@ -219,6 +219,10 @@ fn update_install() -> bool {
     update::install()
 }
 #[tauri::command(async)]
+fn update_downgrade() -> String {
+    update::downgrade()
+}
+#[tauri::command(async)]
 fn speedo_cmd(cmd: String, id: Option<String>, on: Option<bool>) -> Value {
     speedo::command(&cmd, id, on)
 }
@@ -458,7 +462,7 @@ fn main() {
             set_interactive, set_typing, lost_click, media, seek, set_volume, toggle_mute, set_viz, notif_act, notif_dismiss, notif_clear,
             clips_get, clip_copy, clip_pin, clip_remove, clips_clear, copy_text,
             shelf_get, shelf_add, shelf_add_data, shelf_add_url, shelf_remove, shelf_clear, shelf_reveal, shelf_drag, open_download,
-            settings_get, settings_set, action, open_url, ocr_done, speedo_cmd, update_check, update_install,
+            settings_get, settings_set, action, open_url, ocr_done, speedo_cmd, update_check, update_install, update_downgrade,
             notes_get, note_save, note_pin, note_fired, note_remove,
             vault_list, vault_generate, vault_save, vault_edit, fg_context, vault_copy, copy_secret, vault_reveal, vault_remove, debug_out,
             wupdate_status, wupdate_set, netlock_list, netlock_set

@@ -79,12 +79,11 @@ pub fn check() -> String {
 /// through the older Peeky updater lands on the Peeky.exe alias the installer leaves behind, so that
 /// name is tried as well. The batch is started through cmd's "start", so it is not this app's child
 /// and outlives the app it closes.
-pub fn install() -> bool {
-    let Some((v, setup)) = READY.lock().unwrap().clone() else { return false };
-    if !signed(&setup, &dir().join("Wink-Setup.exe.sig")) {
-        return false; // the file changed since it was checked
-    }
-    sys::log(&format!("installing update {v}"));
+/// The shared half of install and rollback: re-sign-check the setup one last time and hand over to a
+/// tiny batch that closes this copy, installs silently with /S, and passes this app's own folder with
+/// /D so the installer always lands exactly where the app runs from. The batch is started through
+/// cmd's "start", so it is not this app's child and outlives the app it closes.
+fn launch(setup: &PathBuf) -> bool {
     let here = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
     let install_line = match &here {
         Some(d) => format!("\"{}\" /S /D={}", setup.display(), d.display()),
@@ -115,6 +114,52 @@ pub fn install() -> bool {
         sys::shell_open(&setup.to_string_lossy(), Some("/S"));
     }
     true
+}
+
+pub fn install() -> bool {
+    let Some((v, setup)) = READY.lock().unwrap().clone() else { return false };
+    if !signed(&setup, &dir().join("Wink-Setup.exe.sig")) {
+        return false; // the file changed since it was checked
+    }
+    sys::log(&format!("installing update {v}"));
+    // remember where we came from: "roll back to the previous version" points here
+    settings::put("prevVersion", env!("CARGO_PKG_VERSION").into());
+    launch(&setup)
+}
+
+/// Roll back to the version this copy updated from. The user of a new release does not have to keep
+/// it: one click fetches the previous release's installer from its own tag, checks it against the
+/// same signing key, and hands it to the same silent-install path. prevVersion is flipped first so
+/// the older copy can step forward again in turn — trying a version and bouncing back is free.
+pub fn downgrade() -> String {
+    if let Some((v, _)) = READY.lock().unwrap().as_ref() {
+        return format!("ok {v}");
+    }
+    let target = settings::get("prevVersion").as_str().unwrap_or("").to_string();
+    if target.is_empty() || target == env!("CARGO_PKG_VERSION") {
+        return "none".into();
+    }
+    if newer(env!("CARGO_PKG_VERSION"), &target) {
+        return "failed: nothing to roll back to".into(); // prevVersion must be older than this build
+    }
+    let base = format!("https://github.com/sahandmarami/wink/releases/download/v{target}");
+    let (setup, sig) = (dir().join("Wink-Setup.exe"), dir().join("Wink-Setup.exe.sig"));
+    for (name, to) in [("Wink-Setup.exe", &setup), ("Wink-Setup.exe.sig", &sig)] {
+        let _ = std::fs::remove_file(to);
+        let url = format!("{base}/{name}?t={}", sys::now_ms()); // the query keeps Windows from serving an old copy
+        if unsafe { URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(to.to_string_lossy().as_ref()), 0, None).is_err() } || !to.exists() {
+            return "failed: could not fetch the previous version".into();
+        }
+    }
+    if !signed(&setup, &sig) {
+        let _ = std::fs::remove_file(&setup);
+        sys::log(&format!("rollback {target}: the installer's signature is wrong, it was thrown away"));
+        return "failed: the download is not signed by this project".into();
+    }
+    settings::put("prevVersion", env!("CARGO_PKG_VERSION").into());
+    sys::log(&format!("rolling back to {target}"));
+    launch(&setup);
+    format!("ok {target}")
 }
 
 /// How long nobody has pressed a key or moved the mouse, anywhere (ms).

@@ -65,6 +65,7 @@ window.qazi = {
   speedo: (cmd, more) => invoke('speedo_cmd', { cmd, ...(more || {}) }).catch(() => ({ ok: false })),
   updateCheck: () => invoke('update_check').catch(() => 'failed'),
   updateInstall: () => invoke('update_install').catch(() => false),
+  updateDowngrade: () => invoke('update_downgrade').catch(() => 'failed'),
   openUrl: (url) => quiet(invoke('open_url', { url })),
 
   notesGet: () => invoke('notes_get'),
