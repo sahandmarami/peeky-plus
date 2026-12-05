@@ -274,11 +274,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #stack-head .search { height: 32px; border-radius: 16px; }
 #stack-head .wic { flex: none; width: 14px; height: 14px; display: inline-flex; color: #a98bff; }
 #stack-head .wic svg { width: 100%; height: 100%; }
-.cb { flex: none; width: 17px; height: 17px; margin: 0 1px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .45); display: grid; place-items: center; padding: 0; color: #fff; transition: border-color .15s, background .15s, box-shadow .2s, transform .25s var(--spring); }
-.cb:hover { border-color: #fff; background: rgba(255, 255, 255, .14); transform: scale(1.12); }
-.cb svg { width: 9px; height: 9px; }
-.cb.on { background: linear-gradient(135deg, var(--c1), var(--c3)); border-color: transparent; box-shadow: 0 1px 6px rgba(0, 0, 0, .4); animation: cbpop .28s var(--spring); }
-@keyframes cbpop { from { transform: scale(.55); } to { transform: scale(1); } }
+.cb { flex: none; width: 18px; height: 18px; margin: 0 1px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .38); background: none; display: grid; place-items: center; padding: 0; color: #fff; transition: border-color .18s, background .18s, transform .18s ease; }
+.cb:hover { border-color: rgba(255, 255, 255, .95); background: rgba(255, 255, 255, .1); }
+.cb:active { transform: scale(.88); }
+.cb svg { width: 10px; height: 10px; }
+.cb svg path { stroke-width: 3.4px; }
+.cb.on { background: var(--c2); border-color: var(--c2); }
 .row.task .mqbox { color: rgba(255, 255, 255, .92); }
 .row.task.finished .mqbox { color: var(--dim); text-decoration: line-through; }
 .row.ask .mqbox { color: rgba(255, 255, 255, .88); }

@@ -116,6 +116,27 @@ pub fn apply(key: &str, value: &Value) {
             }
         }
         "dndHint" | "toured" => put(key, true.into()),
+        "tasks" => {
+            // the to-do list rides the settings store; sanitize before it lands on disk
+            if let Some(list) = value.as_array() {
+                let clean: Vec<Value> = list
+                    .iter()
+                    .take(100)
+                    .filter_map(|t| {
+                        let text = t.get("text")?.as_str()?.trim().to_string();
+                        if text.is_empty() {
+                            return None;
+                        }
+                        Some(serde_json::json!({
+                            "id": t.get("id").and_then(|i| i.as_u64()).unwrap_or(0),
+                            "text": text.chars().take(300).collect::<String>(),
+                            "done": t.get("done").and_then(|d| d.as_bool()).unwrap_or(false),
+                        }))
+                    })
+                    .collect();
+                put(key, Value::Array(clean));
+            }
+        }
         _ if BOOLS.contains(&key) => put(key, value.as_bool().unwrap_or(false).into()),
         _ => return,
     }

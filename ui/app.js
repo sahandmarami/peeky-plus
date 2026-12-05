@@ -2296,7 +2296,7 @@ const applySettings = (s) => {
   if (s.netAlerts === false) { st.net = { online: true, vpn: '', proxy: false }; paintStatus(); }
   st.calendar = CALENDARS.includes(s.calendar) ? s.calendar : 'gregorian';
   st.face = s.face === 'clock' ? 'clock' : 'eyes';
-  st.tasks = Array.isArray(s.tasks) ? s.tasks.filter((t) => t && t.text) : [];   // the to-do list rides the settings payload
+  if (Array.isArray(s.tasks)) st.tasks = s.tasks.filter((t) => t && t.text);   // replace only when the payload really carries the list — older settings files don't have it
   st.prevVersion = typeof s.prevVersion === 'string' ? s.prevVersion : '';
   st.lang = s.lang === 'fa' ? 'fa' : 'en'; applyLang();
   st.settings = s; st.lastUser = s.lastUser || '';
@@ -2433,5 +2433,5 @@ window.qazi.onSettings(applySettings);
 window.qazi.getSettings().then(applySettings);
 window.qazi.wupdateStatus().then((r) => { if (r && r.blocked !== null && r.blocked !== undefined) st.wupdate.blocked = !!r.blocked; });
 applyLang(); paintVol(); tick(); updateBadge(); paintStatus(); render();
-window.__qazi = { st, timer, showNotif, onNotif, onMedia, render, setStack, showHud, setShelf, quickNote, parseReminder, guessSite, emote, ask, tick, smart, calc, jalaliToGregorian, levels, fake: (v) => { st.fakeLevels = v; } };   // debug hooks
+window.__qazi = { st, timer, showNotif, onNotif, onMedia, render, renderStack, applySettings, setStack, showHud, setShelf, quickNote, parseReminder, guessSite, emote, ask, tick, smart, calc, jalaliToGregorian, levels, fake: (v) => { st.fakeLevels = v; } };   // debug hooks
 })();
