@@ -50,3 +50,14 @@ panic = "abort"
 strip = true
 
 
+
+# the windows crate is pure FFI declarations: skip LLVM optimization so rustc fits in 4 GB
+[profile.release.package."windows"]
+opt-level = 0
+codegen-units = 1
+
+[profile.release.package."windows-core"]
+opt-level = 0
+
+[profile.release.package."windows-strings"]
+opt-level = 0
