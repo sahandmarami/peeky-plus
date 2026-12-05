@@ -7,7 +7,7 @@ const island = $('#island'), glow = $('#glow'), stackEl = $('#stack'), stackList
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ------------------------------------------------------------ icons
-const S = 'fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"';
+const S = 'fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"';
 const ICONS = {
   play: '<path fill="currentColor" d="M8 5.2v13.6a1 1 0 0 0 1.5.9l11-6.8a1 1 0 0 0 0-1.8l-11-6.8A1 1 0 0 0 8 5.2z"/>',
   pause: '<rect fill="currentColor" x="6" y="5" width="4.4" height="14" rx="1.2"/><rect fill="currentColor" x="13.6" y="5" width="4.4" height="14" rx="1.2"/>',
@@ -18,7 +18,7 @@ const ICONS = {
   shot: `<path ${S} d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle ${S} cx="12" cy="12" r="2.6"/>`,
   clipboard: `<rect ${S} x="6" y="5" width="12" height="15.5" rx="2.5"/><path ${S} d="M9.5 5V4.2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V5M9.2 11h5.6M9.2 15h3.4"/>`,
   pin: `<path ${S} d="M9 4h6l-1 6 3 3.5H7L10 10zM12 13.5V20"/>`,
-  pinned: `<path fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round" d="M9 4h6l-1 6 3 3.5H7L10 10z"/><path ${S} d="M12 13.5V20"/>`,
+  pinned: `<path fill="currentColor" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" d="M9 4h6l-1 6 3 3.5H7L10 10z"/><path ${S} d="M12 13.5V20"/>`,
   timer: `<circle ${S} cx="12" cy="13.5" r="7"/><path ${S} d="M12 10v3.5l2.2 1.6M9.5 3h5"/>`,
   bell: `<path ${S} d="M9.5 19.5a2.6 2.6 0 0 0 5 0M6 16.5h12c-1-1.3-1.6-2.6-1.6-5V10a4.4 4.4 0 0 0-8.8 0v1.5c0 2.4-.6 3.7-1.6 5z"/>`,
   close: `<path ${S} d="M7 7l10 10M17 7L7 17"/>`,
@@ -77,10 +77,9 @@ const st = {
   notif: null, queue: [], notifEndsAt: 0,
   history: [], unseen: 0, stackOpen: false,       // mirrors the Windows notification center
   stackKind: 'notifs',                             // what the stack under the pill lists: 'notifs' | 'files' | 'clips'
-  stackTab: 'notes',                               // inside the notes panel: 'notes' | 'tasks' | 'ask'
+  stackTab: 'notes',                               // inside the notes panel: 'notes' | 'tasks'
   workQ: {},                                       // what is half-typed in the work panel's input, per tab
   tasks: [],                                       // the to-do list, persisted as the settings key "tasks"
-  askLog: [],                                      // the assistant's recent conversation (this session only)
   batPct: null, batCharging: false,
   clips: [],                                       // clipboard history (previews; the full texts stay in the main process)
   dragOut: false,                                  // a shelf file is being dragged out right now
@@ -1672,12 +1671,11 @@ const jsNewer = (a, b) => {
   for (let i = 0; i < 3; i++) if ((n(a)[i] || 0) !== (n(b)[i] || 0)) return (n(a)[i] || 0) > (n(b)[i] || 0);
   return false;
 };
-const WORK_TABS = [['notes', 'Notes'], ['tasks', 'To-do list'], ['ask', 'Assistant']];
-const WORK_TAB_ICON = { notes: 'note', tasks: 'check', ask: 'bolt' };
+const WORK_TABS = [['notes', 'Notes'], ['tasks', 'To-do list']];
+const WORK_TAB_ICON = { notes: 'note', tasks: 'check' };
 const WORK_TAB_PLACE = {
   notes: 'Jot a line — a time in it becomes a reminder',
   tasks: 'New task — Enter adds it',
-  ask: 'Ask or command — write "help" for everything',
 };
 // The work panel's header (tabs + one input) lives in stackHead, the same way the vault's search box
 // does: it survives every re-render of the list, and it borrows the keyboard with holdKeys — under the
@@ -1714,9 +1712,9 @@ function workHead() {
       const r = parseReminder(v);
       window.qazi.noteSave(null, (r.text || v).slice(0, 5000), r.at).then(setNotes);
       flash(r.at ? tr('Will remind you at {when}', { when: new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : tr('Noted'));
-    } else if (st.stackTab === 'tasks') {
+    } else {
       addTask(v); flash(tr('Added to your list'));
-    } else runAssistant(v);
+    }
     renderStack();                     // the head survives this, so the field keeps its focus for the next line
     setTimeout(() => { if (st.stackOpen && st.stackKind === 'notes' && document.activeElement !== $('#work-input')) $('#work-input').focus(); }, 30);
   });
@@ -1725,7 +1723,6 @@ function renderWork() {
   workHead();
   $('#stack-clear').classList.add('hidden');
   if (st.stackTab === 'tasks') return renderTasks();
-  if (st.stackTab === 'ask') return renderAsk();
   renderNotes();
 }
 function renderTasks() {
@@ -1755,84 +1752,6 @@ function renderTasks() {
     stackList.appendChild(h);
     done.forEach(rowFor);
   }
-}
-function renderAsk() {
-  if (!st.askLog.length) {
-    const e = document.createElement('div'); e.className = 'row empty wide'; e.textContent = tr('Try: "remind me in 20 minutes to stretch"');
-    stackList.appendChild(e); return;
-  }
-  st.askLog.slice(0, 10).forEach((m, i) => {
-    const row = document.createElement('div'); row.className = 'row ask' + (m.me ? ' me' : '') + (m.act ? ' clickable' : ''); row.style.setProperty('--i', Math.min(i, 6));
-    const box = document.createElement('span'); box.className = 'mqbox'; box.dir = 'auto';
-    const mq = document.createElement('span'); mq.className = 'mq'; mq.textContent = m.text;
-    box.appendChild(mq);
-    row.appendChild(box);
-    if (m.act) row.addEventListener('click', () => m.act());
-    row.addEventListener('mouseenter', () => startMarquee(box));
-    row.addEventListener('mouseleave', () => stopMarquee(box));
-    stackList.appendChild(row);
-  });
-}
-const say = (text, act) => {
-  st.askLog.unshift({ me: false, text, act });
-  if (st.askLog.length > 14) st.askLog.pop();
-};
-// the assistant itself: everything runs locally — the same time parser the quick note uses, the same
-// actions the pill buttons run. Nothing typed here leaves the machine.
-function runAssistant(raw) {
-  const v = (raw || '').trim(); if (!v) return;
-  st.askLog.unshift({ me: true, text: v });
-  if (st.askLog.length > 14) st.askLog.pop();
-  const t = faDigits(v).toLowerCase().replace(/\s+/g, ' ').trim();
-  if (/^(یادم بنداز|یادت بنداز|یادآوری کن|یادآوری|remind)/.test(t) || /remind me/.test(t)) {
-    const rest = v.replace(/^(یادم بنداز|یادت بنداز|یادآوری کن|یادآوری|remind me( to| that| about)?|remind)\s*/i, '').trim();
-    // the time parser has no hamza in its patterns ("دقیقهٔ دیگر" must read like "دقیقه دیگر")
-    const r = parseReminder(rest.replace(/\u0654/g, ' '));
-    if (r.at) {
-      window.qazi.noteSave(null, (r.text || rest || v).slice(0, 5000), r.at).then(setNotes);
-      say(tr('Will remind you at {when}', { when: new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
-    } else say(tr('I could not find a time — say "in 20 minutes" or "at 18:30"'));
-  } else if (/^(کار|تسک|تودو|todo|task)\s*[:،\-]?\s*/.test(t)) {
-    const rest = v.replace(/^(کار|تسک|تودو|todo|task)\s*[:،\-]?\s*/i, '').trim();
-    if (rest) { addTask(rest); say(tr('Added to your to-do list')); }
-    else say(tr('What is the task?'));
-  } else if (/(به لیست( کار)? اضافه کن)|add (this |it )?(to )?(my )?(list|todos)/.test(t)) {
-    const rest = v.replace(/(را|رو)?\s*به لیست( کار)? اضافه کن|add (this |it )?(to )?(my )?(list|todos)/i, '').trim().replace(/\s+(را|رو)$/, '');
-    if (rest) { addTask(rest); say(tr('Added to your to-do list')); }
-    else say(tr('What is the task?'));
-  } else if (/^(یادداشت|نوت|note)\s*[:،\-]?\s*/.test(t)) {
-    const rest = v.replace(/^(یادداشت|نوت|note)\s*[:،\-]?\s*/i, '').trim();
-    if (rest) { window.qazi.noteSave(null, rest.slice(0, 5000), 0).then(setNotes); say(tr('Noted')); }
-    else say(tr('What should I note?'));
-  } else if (/(اسکرین ?شات|عکس از صفحه|screenshot)/.test(t)) {
-    window.qazi.action('screenshot');
-    say(tr('Drawing the capture box — drag it around what you want'));
-  } else if (/(اوه سی آر|او سی آر|ocr|متن (روی )?صفحه)/.test(t)) {
-    window.qazi.action('ocr');
-    say(tr('Drag a box around the text and I will read it'));
-  } else if (/(کلیپ ?بورد.*پاک|کلیپ ?بورد.*خالی|پاک.*کلیپ ?بورد)|((clear|empty|wipe).*(clipboard|clip history))/.test(t)) {
-    window.qazi.clipsClear();
-    say(tr('Clipboard history cleared'));
-  } else if (/^(تایمر|timer)/.test(t)) {
-    const m = /(\d+)\s*(دقیقه|دیقه|minute|min)/.exec(t) || /(\d+)\s*(ساعت|hour|hr)/.exec(t);
-    if (m) {
-      const mins = /^(ساعت|hour|hr)/.test(m[2]) ? Number(m[1]) * 60 : Number(m[1]);
-      const at = Date.now() + mins * 60000;
-      window.qazi.noteSave(null, tr('Timer — {n} min', { n: mins }), at).then(setNotes);
-      say(tr('Timer set: {n} minutes from now', { n: mins }));
-    } else say(tr('How long? Try "timer 10 minutes"'));
-  } else if (/(^| )کمک|چیکار میتونی|چی کار میتونی|چه کاری میتونی|\bhelp\b/.test(t)) {
-    say(tr('I can: "remind me in 20 minutes to…" · "task: buy milk" · "note: wifi 1234" · "timer 10 minutes" · screenshot · grab text (OCR) · clear clipboard · battery · the time · plus math, dates and links — just type them'));
-  } else if (/باتری|battery|شارژ/.test(t)) {
-    say(st.batPct === null ? tr('I could not read the battery here') : st.batCharging ? tr('Battery: {p}% — charging', { p: st.batPct }) : tr('Battery: {p}%', { p: st.batPct }));
-  } else if (/ساعت چنده|چه ساعتیه|what time|time is it/.test(t)) {
-    say(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  } else {
-    const s = smart(v);
-    if (s) say(s.title + (s.text ? ' — ' + s.text.replace(' · click to copy', '') : ''), s.act);
-    else say(tr('Not sure I follow — write "help" to see everything I can do'));
-  }
-  renderStack();
 }
 // reminders that are due come back as a notification (even over a fullscreen app: you asked for it)
 setInterval(() => {
